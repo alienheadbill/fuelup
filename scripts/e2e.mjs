@@ -1,0 +1,391 @@
+// End-to-end check of the built app in a phone viewport.
+// Usage: npm run build && npm run e2e   (serves dist/ on :4173 via `vite preview`)
+// Optional: SHOTS=dir to save screenshots.
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { mkdirSync, readFileSync } from 'node:fs';
+const { chromium, devices } = createRequire(import.meta.url)('playwright');
+
+const PORT = 4173;
+const URL = `http://localhost:${PORT}/`;
+const SHOTS = process.env.SHOTS;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+
+let failures = 0;
+let currentPage = null;
+const results = [];
+async function step(name, fn) {
+  try {
+    await fn();
+    results.push(`  ✓ ${name}`);
+  } catch (e) {
+    failures++;
+    if (SHOTS && currentPage) await currentPage.screenshot({ path: `${SHOTS}/fail-${failures}.png` }).catch(() => {});
+    results.push(`  ✗ ${name}\n      ${String(e.message ?? e).split('\n').slice(0, 14).join('\n      ')}`);
+  }
+}
+function assert(cond, msg) {
+  if (!cond) throw new Error(msg);
+}
+const shot = async (page, name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png` });
+
+async function waitForServer() {
+  for (let i = 0; i < 50; i++) {
+    try {
+      const r = await fetch(URL);
+      if (r.ok) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error('preview server did not start');
+}
+
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' });
+let serverExited = false;
+server.on('exit', () => (serverExited = true));
+try {
+  await new Promise((r) => setTimeout(r, 1500));
+  if (serverExited) throw new Error(`Could not start vite preview on port ${PORT} — is another preview server already running?`);
+  await waitForServer();
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 2, acceptDownloads: true, reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(6000);
+  currentPage = page;
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  // Friday 2026-12-11, 10:20 AM — week A, morning shift.
+  await page.clock.install({ time: new Date('2026-12-11T10:20:00') });
+  await page.goto(URL);
+
+  const kcal = async () => Number((await page.getByTestId('kcal-today').innerText()).replace(/,/g, ''));
+  const goto = async (hash) => { await page.evaluate((h) => (location.hash = h), hash); await page.waitForTimeout(250); };
+
+  await step('onboarding shows safety notice and requires acknowledgement', async () => {
+    await page.getByText('refeeding syndrome').waitFor();
+    assert(await page.getByRole('button', { name: 'Continue' }).isDisabled(), 'continue should be disabled');
+    await shot(page, '01-onboarding');
+    await page.getByRole('checkbox').check();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    assert((await page.getByLabel('Current weight').inputValue()) === '', 'no personal details built in');
+    await page.getByLabel('Age').fill('30');
+    await page.getByLabel('Height feet').fill('5');
+    await page.getByLabel('Height inches').fill('6');
+    await page.getByLabel('Current weight').fill('120');
+    await page.getByLabel('Weight milestones').fill('125, 130, 135');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Start using FuelUp' }).click();
+    await page.getByText("Today's schedule").waitFor();
+  });
+
+  await step('today shows the morning-shift schedule with a plan and no target', async () => {
+    await page.getByText('Morning shift').first().waitFor();
+    for (const t of ['5:30 AM', '9:00 AM', '11:30 AM', '2:30 PM', '5:30 PM', '8:30 PM']) await page.getByText(t, { exact: true }).first().waitFor();
+    await page.getByText('No calorie target set').waitFor();
+    assert((await kcal()) === 0, 'starts at 0 kcal');
+    assert((await page.getByText('Nothing planned', { exact: true }).count()) === 0, 'all blocks planned');
+    await shot(page, '02-today');
+  });
+
+  let afterHalf = 0;
+  await step('log the next meal at half portion', async () => {
+    await page.getByRole('button', { name: 'Log it' }).click();
+    await page.getByRole('radio', { name: '½ portion' }).click();
+    const preview = Number((await page.getByText(/^~[\d,]+ kcal$/).last().innerText()).replace(/[~, kcal]/g, ''));
+    await shot(page, '03-log-sheet');
+    await page.getByRole('button', { name: 'Log this amount' }).click();
+    await page.waitForTimeout(200);
+    afterHalf = await kcal();
+    assert(afterHalf === preview && afterHalf > 0, `expected ${preview}, got ${afterHalf}`);
+    await page.getByText('Had some').first().waitFor();
+  });
+
+  await step('low-appetite mode: a few bites of the planned meal', async () => {
+    await page.getByRole('button', { name: 'Low appetite' }).first().click();
+    await page.getByText('Something else you like').waitFor();
+    await page.getByText('A portable snack').waitFor();
+    await page.getByText('A milk drink or smoothie').waitFor();
+    await shot(page, '04-low-appetite');
+    await page.getByRole('button', { name: 'A few bites' }).click();
+    await page.getByRole('button', { name: 'Log this amount' }).click();
+    await page.waitForTimeout(200);
+    assert((await kcal()) > afterHalf, 'few bites added calories');
+  });
+
+  await step('low-appetite mode: save the meal for later', async () => {
+    await page.getByRole('button', { name: 'Low appetite' }).first().click();
+    await page.getByRole('button', { name: /^Save .* for later$/ }).click();
+    await page.getByText('Saved for later', { exact: true }).first().waitFor();
+  });
+
+  await step('quick add a custom food', async () => {
+    const before = await kcal();
+    await page.getByRole('button', { name: 'Quick add food' }).click();
+    await page.getByRole('radio', { name: 'Something else' }).click();
+    await page.getByPlaceholder('e.g. Staff meal: chicken sandwich').fill('Staff meal sandwich');
+    await page.getByLabel('Calories').fill('250');
+    await page.getByLabel('Protein').fill('15');
+    await page.getByRole('button', { name: 'Log it' }).last().click();
+    await page.waitForTimeout(200);
+    assert((await kcal()) === before + 250, 'custom food adds 250');
+  });
+
+  await step('swap the next meal', async () => {
+    const heroName = async () => page.locator('section').first().locator('div.text-\\[22px\\]').innerText();
+    const before = await heroName();
+    await page.getByRole('button', { name: 'Swap meal' }).first().click();
+    const first = page.getByRole('dialog').locator('ul li button').first();
+    const pick = (await first.innerText()).split('\n')[0];
+    await first.click();
+    await page.waitForTimeout(200);
+    const after = await heroName();
+    assert(after === pick && after !== before, `hero ${before} → ${after}, picked ${pick}`);
+  });
+
+  await step('log weight', async () => {
+    await page.getByRole('button', { name: /Weight/ }).first().click();
+    await page.getByLabel('Weight in pounds').fill('120.6');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByText('120.6', { exact: true }).first().waitFor();
+  });
+
+  await step('planner: week view, lock a meal, regenerate keeps it', async () => {
+    await goto('#/plan');
+    await page.getByText('Meal plan').first().waitFor();
+    const lockBtn = page.getByRole('button', { name: /^Lock Dinner on Dec 12/ });
+    await lockBtn.click();
+    const locked = page.getByRole('button', { name: /^Unlock Dinner on Dec 12/ });
+    await locked.waitFor();
+    const row = locked.locator('xpath=..');
+    const nameBefore = await row.innerText();
+    await shot(page, '05-planner');
+    await page.getByRole('button', { name: 'Regenerate' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Regenerate' }).click();
+    await page.waitForTimeout(300);
+    const nameAfter = await page.getByRole('button', { name: /^Unlock Dinner on Dec 12/ }).locator('xpath=..').innerText();
+    assert(nameBefore === nameAfter, 'locked meal unchanged');
+  });
+
+  await step('planner options: prep-time filter applies', async () => {
+    await page.getByRole('button', { name: 'Planner options' }).click();
+    await page.getByRole('radio', { name: '15 min' }).click();
+    await page.getByRole('button', { name: 'Apply and regenerate' }).click();
+    await page.getByText('≤ 15 min prep').waitFor();
+  });
+
+  await step('library: search, open recipe, scale, favorite', async () => {
+    await goto('#/library');
+    await page.getByLabel('Search recipes').fill('milkshake');
+    await page.getByText('Chocolate milkshake').click();
+    await page.getByText('Ingredients').waitFor();
+    await page.getByText(/1½ cups vanilla ice cream/).waitFor();
+    await page.getByRole('button', { name: 'Increase servings to make' }).click();
+    await page.getByText(/2¼ cups vanilla ice cream/).waitFor();
+    await page.getByRole('button', { name: 'Add to favorites' }).click();
+    await page.getByRole('button', { name: 'Remove from favorites' }).waitFor();
+    await shot(page, '06-recipe');
+  });
+
+  await step('foods: add an allergy and it flags recipes', async () => {
+    await goto('#/library/foods');
+    await page.getByText('Peanut butter as a spread').waitFor();
+    await page.getByRole('button', { name: 'Add a food' }).click();
+    await page.getByPlaceholder('e.g. Chicken nuggets').fill('Peanuts');
+    await page.getByRole('dialog').locator('select').first().selectOption('allergy');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    await page.getByText('Allergy', { exact: true }).waitFor();
+    await goto('#/library/recipe/pb-oat-cookies');
+    await page.getByText(/contains peanuts \(allergy\)/).waitFor();
+  });
+
+  await step('grocery: build list, check item, move one to pantry', async () => {
+    await goto('#/grocery');
+    await page.getByRole('button', { name: 'Build list' }).click();
+    await page.waitForTimeout(300);
+    const boxes = page.getByRole('checkbox');
+    const n = await boxes.count();
+    assert(n > 5, `expected items, got ${n}`);
+    await boxes.first().check();
+    await page.getByText(/1 of \d+ checked/).waitFor();
+    await page.getByRole('button', { name: 'Have it' }).first().click();
+    await shot(page, '07-grocery');
+    await goto('#/grocery/pantry');
+    await page.getByText('plenty').first().waitFor();
+  });
+
+  await step('journal check-in saves', async () => {
+    await goto('#/journal/2026-12-11');
+    await page.getByRole('radiogroup', { name: 'Hunger' }).getByRole('radio', { name: '2' }).click();
+    await page.getByRole('radiogroup', { name: 'Cannabis use' }).getByRole('radio', { name: 'Yes' }).click();
+    await page.getByLabel('Sleep hours').fill('6.5');
+    await page.getByRole('button', { name: 'Save check-in' }).click();
+    await page.getByText('hunger 2 · 6.5 h sleep').waitFor();
+  });
+
+  await step('move: Today suggests the mid-shift routine; guided timer runs to completion', async () => {
+    await goto('#/today');
+    await page.getByText(/Move gently · 10:00 AM/).waitFor();
+    await page.getByRole('button', { name: 'Start Kitchen reset' }).click();
+    await page.getByText('Move 1 of 6').waitFor();
+    await page.getByText(/Gentle range only/).waitFor();
+    const t0 = Number((await page.getByLabel(/seconds left/).getAttribute('aria-label')).split(' ')[0]);
+    await page.clock.runFor(5_000);
+    const t1 = Number((await page.getByLabel(/seconds left/).getAttribute('aria-label')).split(' ')[0]);
+    assert(t1 <= t0 - 4, `timer counts down (${t0} → ${t1})`);
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await page.clock.runFor(3_000);
+    const t2 = Number((await page.getByLabel(/seconds left/).getAttribute('aria-label')).split(' ')[0]);
+    assert(t2 === t1, 'paused timer holds');
+    await page.getByRole('button', { name: 'Resume' }).click();
+    await page.clock.runFor((t2 + 1) * 1000); // first move ends by itself
+    await page.getByText('Move 2 of 6').waitFor();
+    await shot(page, '12-move-player');
+    for (let i = 0; i < 5; i++) await page.getByRole('button', { name: /Skip to next move|Finish routine/ }).click({ timeout: 3000 });
+    await page.getByText('Done — nice.').waitFor();
+    await goto('#/move');
+    await page.getByText('Gentle on purpose').waitFor();
+    await page.getByText(/1\s*routine this week/).waitFor();
+    await shot(page, '13-move');
+  });
+
+  await step('move: rep-based moves wait for Done; ending early saves partial credit', async () => {
+    await page.getByRole('button', { name: 'Start Wake-up unstiffen' }).first().click();
+    await page.getByText('Move 1 of 11').waitFor();
+    await page.getByRole('button', { name: 'Skip to next move' }).click();
+    await page.getByRole('button', { name: 'Skip to next move' }).click();
+    await page.getByText('1 each side, 3 breaths').waitFor(); // rep step
+    await page.clock.runFor(60_000);
+    await page.getByText('Move 3 of 11').waitFor(); // did not auto-advance
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+    await page.getByText('Move 4 of 11').waitFor();
+    await page.getByRole('button', { name: 'End routine' }).click();
+    await page.getByText('Did some').waitFor();
+    await page.getByText(/2\s*routines this week/).waitFor();
+  });
+
+  await step('journal has the optional morning stiffness rating', async () => {
+    await goto('#/journal/2026-12-11');
+    await page.getByRole('radiogroup', { name: 'Stiffness when you woke up' }).getByRole('radio', { name: '4' }).click();
+    await page.getByRole('button', { name: 'Save check-in' }).click();
+  });
+
+  await step('progress renders weight, nutrition, consistency and patterns', async () => {
+    await goto('#/progress');
+    await page.getByText('Milestones').waitFor();
+    await page.getByText(/Log your weight a couple of times/).waitFor();
+    await page.getByRole('button', { name: 'Log', exact: true }).click();
+    await page.getByLabel('Weight in pounds').fill('119.8');
+    await page.locator('input[type=date]').fill('2026-12-04');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('img', { name: /Calories logged per day/ }).waitFor();
+    await page.getByRole('img', { name: /Weight over/ }).waitFor();
+    await page.getByText(/Patterns appear after 7 days/).waitFor();
+    await shot(page, '08-progress');
+  });
+
+  await step('settings: clinician target shows on Today', async () => {
+    await goto('#/settings');
+    await page.getByLabel('Daily calorie target').fill('2000');
+    await page.getByRole('button', { name: 'Save target' }).click();
+    await goto('#/today');
+    await page.getByText('kcal of 2,000').waitFor();
+    await page.getByRole('progressbar').waitFor();
+  });
+
+  let backupPath;
+  await step('export backup downloads valid JSON', async () => {
+    await goto('#/settings');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export backup' }).click()]);
+    backupPath = await dl.path();
+    const json = JSON.parse(readFileSync(backupPath, 'utf8'));
+    assert(json.app === 'fuelup' && json.data.logs.length >= 3, 'backup contents');
+  });
+
+  await step('schedule override: today becomes a day off', async () => {
+    await goto('#/settings/schedule/2026-12-11');
+    await page.getByRole('dialog').getByRole('radio', { name: 'Off' }).click();
+    await page.keyboard.press('Escape');
+    await shot(page, '09-schedule');
+    await goto('#/today');
+    await page.getByText('Day off').first().waitFor();
+    await page.getByText('3:30 PM', { exact: true }).waitFor();
+  });
+
+  await step('erase all, then import restores data', async () => {
+    await goto('#/settings');
+    await page.getByRole('button', { name: 'Erase all data…' }).click();
+    await page.getByRole('button', { name: 'Erase everything' }).click();
+    await page.getByText('refeeding syndrome').waitFor(); // back to onboarding
+    // Re-onboard quickly, then import.
+    await page.getByRole('checkbox').check();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Start using FuelUp' }).click();
+    await goto('#/settings');
+    await page.getByTestId('import-input').setInputFiles(backupPath);
+    await page.getByRole('button', { name: 'Replace data' }).click();
+    await goto('#/today');
+    await page.getByText('kcal of 2,000').waitFor();
+    assert((await kcal()) > 250, 'logs restored');
+  });
+
+  await step('data persists across reload', async () => {
+    const before = await kcal();
+    await page.reload();
+    await page.getByTestId('kcal-today').waitFor();
+    assert((await kcal()) === before, 'same total after reload');
+  });
+
+  await step('date transition: 12:30 AM still counts as yesterday, 3:05 AM is a new day', async () => {
+    await page.clock.setSystemTime(new Date('2026-12-12T00:30:00'));
+    await page.clock.runFor(31_000);
+    assert((await kcal()) > 0, 'still Friday totals after midnight');
+    await page.getByText(/Friday/).first().waitFor();
+    await page.clock.setSystemTime(new Date('2026-12-12T03:05:00'));
+    await page.clock.runFor(31_000);
+    await page.getByText(/Saturday/).first().waitFor();
+    assert((await kcal()) === 0, 'new day starts at 0');
+  });
+
+  await step('works offline after first load', async () => {
+    await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+    await page.reload(); // let the SW control the page
+    await page.getByTestId('kcal-today').waitFor();
+    await ctx.setOffline(true);
+    await page.reload();
+    await page.getByTestId('kcal-today').waitFor();
+    await goto('#/library');
+    await page.getByText('Library').first().waitFor();
+    await ctx.setOffline(false);
+  });
+
+  await step('dark mode renders', async () => {
+    await goto('#/settings');
+    await page.getByRole('radio', { name: 'Dark' }).click();
+    await goto('#/today');
+    const theme = await page.evaluate(() => document.documentElement.dataset.theme);
+    assert(theme === 'dark', 'dark theme applied');
+    await shot(page, '10-today-dark');
+  });
+
+  await step('desktop layout shows side navigation', async () => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await goto('#/plan');
+    await page.locator('nav[aria-label="Main"]').first().getByText('Settings').waitFor();
+    await shot(page, '11-desktop-plan');
+  });
+
+  await step('no console errors', async () => {
+    const real = errors.filter((e) => !/Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(e));
+    assert(real.length === 0, real.join('\n'));
+  });
+
+  await browser.close();
+} finally {
+  server.kill();
+}
+console.log(results.join('\n'));
+console.log(failures ? `\n${failures} step(s) failed` : '\nAll e2e steps passed');
+process.exit(failures ? 1 : 0);

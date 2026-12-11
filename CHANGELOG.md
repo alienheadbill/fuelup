@@ -1,0 +1,39 @@
+# Changelog
+
+## 0.2.1 — 2026-12-11
+- Personal profile details are no longer built into the code; they are entered during onboarding (all optional), including weight milestones.
+
+## 0.2.0 — 2026-12-11
+Added gentle movement routines.
+- 7 routines (wake-up unstiffen, one-minute loosen-up, kitchen reset, after-shift legs and back, afternoon wake-up, wind-down, optional gentle strength) built from 30 low-intensity moves, each with an easier option.
+- Routines are timed around each day's shift and eating blocks (follow day overrides): before breakfast, mid-shift and after work on work days, afternoon on days off, and before bed.
+- Guided player: wall-clock countdown with pause, auto-advance on timed moves, "Done" for rep moves, side-switch cue, screen kept awake. Ending early saves partial credit.
+- Today "Move gently" card, Move screen (today's routines, weekly count, settings), desktop nav item.
+- Optional "stiffness when you woke up" journal rating; descriptive comparison of next-morning stiffness after days with vs without a routine.
+- Optional inclusion in in-app reminders and the calendar export.
+- No calorie-burn figures anywhere; safety note to check activity with the care team; strength routine off by default.
+- Database v2 (new `movement` store, existing data preserved); backups include movement sessions and older backups still import.
+
+## 0.1.0 — 2026-12-11
+Initial complete version.
+- Local-first data layer (IndexedDB) with JSON backup/restore and full erase.
+- Onboarding with medical safety notice; profile (age, height, weight, optional milestones with no deadlines) entered on the device.
+- Shift scheduling: morning/evening/off templates, alternating-weekend 14-day pattern, per-day overrides (shift, block times, enable/disable), month calendar, "day starts at" for late snacks.
+- Today: current shift, next block hero, schedule with eaten / had-some states, totals, optional clinician target, weight + next milestone, leftovers, quick add, swap, low-appetite.
+- Low-appetite mode: smaller portion, other liked foods, portable snacks, milk drinks, save for later.
+- Portion logging (few bites, ¼, ½, ¾, full, custom %), nutrition from amount eaten, optional "save the rest".
+- 79 recipes with ingredients, steps, storage, substitutions, scalable portions, estimated nutrition; custom recipes.
+- Food preferences with distinct dislike / allergy / restriction handling.
+- Deterministic weekly planner: regenerate, lock, swap, scale, prep-time filter, work-friendly meals during shifts, dinner→lunch leftovers, pantry/leftover preference.
+- Grocery list from plan with consolidation, rounding, pantry subtraction, checkboxes, manual items, copy/export.
+- Progress: weight chart with milestones, trends, calorie bars with target, 14-day block consistency grid, per-block finish rates, weekly/monthly tables.
+- Appetite journal (all optional) with descriptive correlations after 7 paired days.
+- PWA: installable, offline, update prompt; in-app reminders; ICS calendar export.
+- Light/dark/system themes, reduced motion, large touch targets, responsive desktop layout.
+- Tests: 52 unit tests (Vitest), 25-step Playwright e2e on iPhone viewport.
+
+### Fixed during testing
+- Sheet content could overlap its footer button and date fields could widen sheets past the screen.
+- Progress consistency table overflowed phone width.
+- Same-day weight entries could show the older value as latest.
+- Toasts could cover sheet buttons (moved to top).
