@@ -27,22 +27,34 @@ export interface BlockTemplate {
   kinds: SlotKind[];
 }
 
+/**
+ * A kind of day. `morning` and `evening` are the first and second work-shift slots (their names
+ * and hours are user-defined and may be any times, including overnight); `off` is a day off.
+ */
 export interface ShiftDefinition {
   type: ShiftType;
   label: string;
-  /** Work hours, null for days off. */
+  /** Work hours, null for days off. An end earlier than the start means an overnight shift. */
   start: ClockTime | null;
   end: ClockTime | null;
+  /** Typical wake and bed times on this kind of day; used to suggest eating times. */
+  wake: ClockTime | null;
+  bed: ClockTime | null;
+  /** Unused shift slots are hidden (the day-off slot is always enabled). */
+  enabled: boolean;
   blocks: BlockTemplate[];
 }
 
+export type PatternPreset = 'fixed' | 'weekends' | 'varies' | 'none';
+
 /**
- * Two-week repeating shift pattern. `cycle[0]` is the Monday of `anchorDate`'s week.
- * The default models alternating weekends.
+ * Repeating shift pattern of 1–4 weeks. `cycle[0]` is the Monday of `anchorDate`'s week.
  */
 export interface ShiftPattern {
   anchorDate: DateKey; // always a Monday
-  cycle: ShiftType[]; // length 14
+  /** One entry per day, Monday first; length is a multiple of 7 (1–4 weeks). */
+  cycle: ShiftType[];
+  preset?: PatternPreset;
 }
 
 export interface BlockOverride {

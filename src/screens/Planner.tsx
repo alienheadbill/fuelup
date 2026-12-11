@@ -4,7 +4,7 @@ import { useStore } from '../state/store';
 import { describeEntry, useActions } from '../state/actions';
 import { navigate, useToday } from '../state/hooks';
 import { addDays, formatDate, formatTime, rangeDays, relativeDayLabel, startOfWeek } from '../lib/dates';
-import { enabledBlocks, resolveDay, SHIFT_SHORT, type ResolvedBlock } from '../lib/schedule';
+import { enabledBlocks, resolveDay, shiftShort, type ResolvedBlock } from '../lib/schedule';
 import { planId } from '../lib/generator';
 import { formatKcal, formatQty, scaleN, sumN } from '../lib/nutrition';
 import { Button, Card, Chip, IconButton, ScreenHeader, Segmented, Sheet, Stepper, Toggle, cx, useToast } from '../components/ui';
@@ -99,10 +99,10 @@ export default function Planner() {
                   <div className={cx('font-semibold', date === today && 'text-accent-ink')}>{relativeDayLabel(date, today)}{date === today || date === addDays(today, 1) ? <span className="font-normal text-muted"> · {formatDate(date, { weekday: true })}</span> : null}</div>
                   <div className="tabular text-[13px] text-muted">~{formatKcal(totals.calories)} kcal planned · {Math.round(totals.protein)} g protein</div>
                 </div>
-                <button type="button" onClick={() => navigate(`settings/schedule/${date}`)} className="rounded-full" aria-label={`Shift for ${formatDate(date)}: ${SHIFT_SHORT[day.shift]}. Change`}>
+                <button type="button" onClick={() => navigate(`settings/schedule/${date}`)} className="rounded-full" aria-label={`Shift for ${formatDate(date)}: ${shiftShort(settings, day.shift)}. Change`}>
                   <Chip tone={day.shift === 'off' ? 'neutral' : 'amber'}>
                     <Icon name={day.shift === 'off' ? 'leaf' : 'briefcase'} size={12} />
-                    {SHIFT_SHORT[day.shift]}
+                    {shiftShort(settings, day.shift)}
                   </Chip>
                 </button>
               </div>

@@ -27,7 +27,7 @@ describe('shift pattern', () => {
     }
   });
   it('anchorFor puts this week in week B when working this weekend', () => {
-    const s2 = { ...s, pattern: { ...s.pattern, anchorDate: anchorFor('2026-12-09', true) } };
+    const s2 = { ...s, pattern: { ...s.pattern, anchorDate: anchorFor('2026-12-09', 1) } };
     expect(patternShift(s2, '2026-12-11')).toBe('off'); // Friday off
     expect(patternShift(s2, '2026-12-12')).toBe('morning');
     expect(patternShift(s2, '2026-12-14')).toBe('off'); // following Monday off

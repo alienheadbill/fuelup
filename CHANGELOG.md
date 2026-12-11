@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 — 2026-12-11
+Schedules now work for any job, not just the original one.
+- Setup asks for your own shift name and hours (any times, including overnight), wake and bed times, an optional second shift type, or "not working right now".
+- Eating times are spread across your waking day from your wake/bed times (original hand-tuned times kept when the defaults are left unchanged). "Suggest from wake & bed" in Schedule recomputes them anytime.
+- Work-pattern presets: same days every week (pick the days), weekends on a rotation (every weekend, every other, 1 in 3, 1 in 4; choose your next working weekend; optional Friday/Monday off around it), changes week to week, not working. Every preset fills an editable 1–4 week grid.
+- Overnight shifts: work hours and eating times are ordered across midnight, blocks during work are detected correctly, the "day starts at" boundary (now up to 11 AM) is set automatically when bedtimes run past midnight, calendar exports put after-midnight events on the right date, and movement routines follow along.
+- Shift names come from your settings everywhere (calendar, plan, day editor); unused shift slots are hidden.
+- Older saved settings are upgraded in place.
+
 ## 0.2.1 — 2026-12-11
 - Personal profile details are no longer built into the code; they are entered during onboarding (all optional), including weight milestones.
 

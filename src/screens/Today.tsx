@@ -4,7 +4,7 @@ import { useStore } from '../state/store';
 import { describeEntry, useActions } from '../state/actions';
 import { navigate, useToday } from '../state/hooks';
 import { blockTiming, enabledBlocks, resolveDay, type ResolvedBlock } from '../lib/schedule';
-import { formatDate, formatTime, minutesIntoDay, parseTime, rangeDays, weekdayIndex, weekdayName } from '../lib/dates';
+import { dayMinutes, formatDate, formatTime, minutesIntoDay, rangeDays, weekdayIndex, weekdayName } from '../lib/dates';
 import { planId } from '../lib/generator';
 import { blockState, dayTotals, latestWeight } from '../lib/stats';
 import { formatKcal, formatQty, portionLabel } from '../lib/nutrition';
@@ -52,7 +52,8 @@ export default function Today() {
   const removed = day.blocks.filter((b) => !b.enabled);
   const logsToday = useMemo(() => data.logs.filter((l) => l.date === today), [data.logs, today]);
   const totals = dayTotals(logsToday);
-  const timing = blockTiming(day, now);
+  const ds = settings.dayStartHour;
+  const timing = blockTiming(day, now, ds);
   const planMap = useMemo(() => Object.fromEntries(data.plan.map((p) => [p.id, p])), [data.plan]);
   const leftovers = actions.availableLeftovers(today);
   const savedFrom = new Set(data.leftovers.filter((l) => l.fromPlanId).map((l) => l.fromPlanId));
@@ -82,7 +83,7 @@ export default function Today() {
   const mins = minutesIntoDay(now, today);
   const hero: ResolvedBlock | null =
     (timing.current && stateOf(timing.current) === 'none' && !savedFrom.has(planId(today, timing.current.id)) ? timing.current : null) ??
-    blocks.find((b) => parseTime(b.time) > mins && stateOf(b) === 'none') ??
+    blocks.find((b) => dayMinutes(b.time, ds) > mins && stateOf(b) === 'none') ??
     null;
   const heroItem = hero ? itemFor(hero.id) : null;
   const working = day.shift !== 'off';
@@ -128,7 +129,7 @@ export default function Today() {
                   {timing.current?.id === hero.id ? 'Now' : 'Up next'} · {hero.label}
                 </div>
                 <div className="tabular text-sm font-semibold text-amber">
-                  {formatTime(hero.time)} {timing.current?.id !== hero.id && <span className="font-normal">({relMinutes(parseTime(hero.time) - mins)})</span>}
+                  {formatTime(hero.time)} {timing.current?.id !== hero.id && <span className="font-normal">({relMinutes(dayMinutes(hero.time, ds) - mins)})</span>}
                 </div>
               </div>
               <div className="mt-1.5 text-[22px] font-bold leading-snug">{heroItem?.name ?? 'Nothing planned yet'}</div>
@@ -248,7 +249,7 @@ export default function Today() {
             const logs = logsToday.filter((l) => l.blockId === b.id);
             const isCurrent = timing.current?.id === b.id;
             const isNext = !isCurrent && timing.next?.id === b.id && (!timing.current || stateOf(timing.current) !== 'none');
-            const past = parseTime(b.time) < mins && !isCurrent;
+            const past = dayMinutes(b.time, ds) < mins && !isCurrent;
             const saved = savedFrom.has(planId(today, b.id)) && st === 'none';
             return (
               <li key={b.id} className={cx(i > 0 && 'border-t border-line/60')}>

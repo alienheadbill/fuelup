@@ -61,6 +61,20 @@ export function minutesToTime(min: number): ClockTime {
   return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
 }
 
+/**
+ * Position of a clock time within a food day that starts at `dayStartHour`: times before the
+ * boundary (e.g. a 1 AM snack when the day starts at 3 AM) count as the end of the day.
+ */
+export function dayMinutes(t: ClockTime, dayStartHour: number): number {
+  const m = parseTime(t);
+  return m < dayStartHour * 60 ? m + 1440 : m;
+}
+
+/** Calendar date on which a block at `t` actually happens for food day `dateKey`. */
+export function calendarDateFor(dateKey: DateKey, t: ClockTime, dayStartHour: number): DateKey {
+  return parseTime(t) < dayStartHour * 60 ? addDays(dateKey, 1) : dateKey;
+}
+
 /** Minutes since midnight of `dateKey` for `now` (can exceed 1440 or be negative). */
 export function minutesIntoDay(now: Date, dateKey: DateKey): number {
   const dayDiff = daysBetween(dateKey, toDateKey(now));

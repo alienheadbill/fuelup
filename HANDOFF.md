@@ -1,6 +1,6 @@
 # Handoff — current state (2026-12-11)
 
-**Status:** v0.2.0. Phases 1–8 complete (Phase 8 = gentle movement routines). All 62 unit tests and all 28 e2e steps pass (iPhone 13 viewport, light + dark, desktop layout, offline, reload persistence, backup round-trip, date rollover).
+**Status:** v0.3.0. Phases 1–8 complete plus generic schedules (any shift hours incl. overnight, pattern presets). All 80 unit tests and all 29 e2e steps pass (iPhone 13 viewport, light + dark, desktop layout, offline, reload persistence, backup round-trip, date rollover).
 
 ## Verified
 - Unit (Vitest): dates/DST, shift pattern & overrides, block timing, recipe integrity (79 recipes, plausible nutrition, no seeded dislikes), portion math, generator (determinism, locks, exclusions incl. allergies, work-friendly blocks, prep filter, leftovers), grocery (batches, consolidation, pantry), backup validation, stats/correlations, ICS.
@@ -16,7 +16,12 @@
 - Deliberately low-intensity and framed around stiffness/alertness, never calories (a unit test enforces no calorie/burn wording). Strength routine is opt-in with a care-team caution.
 - Mobile reaches Move from the Today card (bottom bar kept at 5 tabs per iOS convention); desktop has a nav item.
 
+## Schedule model notes
+- Two work-shift slots (keys `morning`/`evening`, user-named) + `off`; `enabled` hides unused slots. Pattern presets built by `buildCycle` in src/data/defaults.ts; 1–4 week cycles.
+- Overnight support relies on `dayStartHour` (food-day boundary) and `dayMinutes()`: compare block times with the clock only through that helper.
+
 ## Known issues / limitations
+- One food-day boundary applies to every day. A night worker whose day-off wake time is earlier than that boundary would see those early meals counted on the previous day.
 - Reminders fire only while the app is open (no push server by design). ICS export is the fallback; it does not auto-update when the schedule changes.
 - Nutrition values are estimates from a typical-ingredient table.
 - Custom recipes must use ingredients from the built-in ingredient table (or manual nutrition).

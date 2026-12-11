@@ -3,7 +3,7 @@ import { useStore } from '../state/store';
 import { navigate, useToday } from '../state/hooks';
 import { movementPlan, sessionForSlot } from '../lib/movement';
 import { resolveDay } from '../lib/schedule';
-import { formatTime, minutesIntoDay, parseTime } from '../lib/dates';
+import { dayMinutes, formatTime, minutesIntoDay } from '../lib/dates';
 import { ROUTINE_MAP, routineMinutes, SLOT_LABELS } from '../data/routines';
 import { Button, Card, cx } from './ui';
 import { Icon } from './Icon';
@@ -15,7 +15,7 @@ export function MoveCard() {
   const { plan, next } = useMemo(() => {
     const p = movementPlan(store.settings, resolveDay(store.settings, today, store.overrideMap[today])).map((x) => ({ ...x, done: sessionForSlot(store.data.movement, today, x.slot) }));
     const mins = minutesIntoDay(now, today);
-    return { plan: p, next: p.find((x) => !x.done && parseTime(x.time) >= mins - 60) ?? null };
+    return { plan: p, next: p.find((x) => !x.done && dayMinutes(x.time, store.settings.dayStartHour) >= mins - 60) ?? null };
   }, [store.settings, store.overrideMap, store.data.movement, today, now]);
 
   if (!store.settings.movement.enabled || !plan.length) return null;

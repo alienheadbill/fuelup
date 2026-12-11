@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useStore } from '../state/store';
 import { useToday } from '../state/hooks';
 import { enabledBlocks, resolveDay } from '../lib/schedule';
-import { minutesIntoDay, parseTime } from '../lib/dates';
+import { dayMinutes, minutesIntoDay } from '../lib/dates';
 import { markFired, showNotification, wasFired } from '../lib/reminders';
 import { planId } from '../lib/generator';
 import { useToast } from './ui';
@@ -24,7 +24,7 @@ export function ReminderRunner() {
     const day = resolveDay(settings, today, overrideMap[today]);
     const mins = minutesIntoDay(now, today);
     for (const b of enabledBlocks(day)) {
-      const due = parseTime(b.time) - settings.reminders.leadMinutes;
+      const due = dayMinutes(b.time, settings.dayStartHour) - settings.reminders.leadMinutes;
       const id = `${today}|${b.id}`;
       // Fire if due within the last 10 minutes and not yet fired or already logged.
       if (mins >= due && mins - due <= 10 && !wasFired(id)) {
@@ -40,7 +40,7 @@ export function ReminderRunner() {
     }
     if (settings.movement.enabled && settings.movement.includeInCalendar) {
       for (const m of movementPlan(settings, day)) {
-        const due = parseTime(m.time) - settings.reminders.leadMinutes;
+        const due = dayMinutes(m.time, settings.dayStartHour) - settings.reminders.leadMinutes;
         const id = `${today}|mv-${m.slot}`;
         if (mins >= due && mins - due <= 10 && !wasFired(id)) {
           markFired(id);

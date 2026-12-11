@@ -75,6 +75,14 @@ try {
     await page.getByLabel('Current weight').fill('120');
     await page.getByLabel('Weight milestones').fill('125, 130, 135');
     await page.getByRole('button', { name: 'Continue' }).click();
+    // Shifts step: keep the default first shift (6 AM–2 PM), no second shift.
+    await page.getByText('Your shifts').waitFor();
+    await shot(page, '01b-shifts');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    // Pattern step: default is every other weekend, next one worked = next weekend.
+    await page.getByText('Your work pattern').waitFor();
+    await page.getByText('Your pattern — tap any day to change it').waitFor();
+    await shot(page, '01c-pattern');
     await page.getByRole('button', { name: 'Start using FuelUp' }).click();
     await page.getByText("Today's schedule").waitFor();
   });
@@ -322,6 +330,7 @@ try {
     await page.getByRole('checkbox').check();
     await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByRole('button', { name: 'Start using FuelUp' }).click();
     await goto('#/settings');
     await page.getByTestId('import-input').setInputFiles(backupPath);
@@ -375,6 +384,50 @@ try {
     await goto('#/plan');
     await page.locator('nav[aria-label="Main"]').first().getByText('Settings').waitFor();
     await shot(page, '11-desktop-plan');
+  });
+
+  await step('another user: night shift, same days every week', async () => {
+    const ctx2 = await browser.newContext({ ...devices['iPhone 13'], reducedMotion: 'reduce' });
+    const p2 = await ctx2.newPage();
+    p2.setDefaultTimeout(6000);
+    currentPage = p2;
+    p2.on('pageerror', (e) => errors.push('[user2] ' + String(e)));
+    await p2.clock.install({ time: new Date('2026-12-11T10:20:00') }); // Friday
+    await p2.goto(URL);
+    await p2.getByRole('checkbox').check();
+    await p2.getByRole('button', { name: 'Continue' }).click();
+    await p2.getByRole('button', { name: 'Continue' }).click();
+    await p2.getByLabel('First shift name').fill('Night shift');
+    await p2.getByLabel('Starts').fill('22:00');
+    await p2.getByLabel('Ends').fill('06:00');
+    await p2.getByText('Overnight shift — ends the next morning.').waitFor();
+    await p2.getByLabel('Wake up on these days').fill('14:00');
+    await p2.getByLabel('Usually go to bed').first().fill('07:00');
+    await p2.getByRole('button', { name: 'Continue' }).click();
+    await p2.getByRole('radio', { name: /Same days every week/ }).check();
+    await p2.getByRole('button', { name: 'Saturday', exact: true }).click(); // also works Saturdays
+    await p2.getByRole('button', { name: /^Saturday: Night/ }).waitFor();
+    await p2.getByRole('button', { name: 'Start using FuelUp' }).click();
+    await p2.getByText("Today's schedule").waitFor();
+    const pill = await p2.getByRole('button', { name: /Night shift/ }).first().innerText();
+    assert(/Night shift/.test(pill) && pill.includes('10:00 PM–6:00 AM'), `shift pill: ${pill}`);
+    // Eating times come from wake 2 PM / bed 7 AM, and run past midnight in order.
+    for (const t of ['2:30 PM', '6:00 AM']) await p2.getByText(t, { exact: true }).first().waitFor();
+    const times = await p2.locator('ol li .tabular').allInnerTexts();
+    assert(times[0].includes('2:30 PM') && times[times.length - 1].includes('6:00 AM'), `order: ${times.join(', ')}`);
+    await shot(p2, '14-night-today');
+    // Late-night: 2 AM Saturday is still Friday's food day.
+    await p2.clock.setSystemTime(new Date('2026-12-12T02:00:00'));
+    await p2.clock.runFor(31_000);
+    await p2.getByText(/Friday/).first().waitFor();
+    // Schedule shows the pattern and suggests nothing extra (day start already set).
+    await p2.evaluate(() => (location.hash = '#/settings/schedule'));
+    await p2.getByText('Same days every week').waitFor();
+    assert((await p2.getByText(/Starting the day at/).count()) === 0, 'day start already adjusted');
+    assert((await p2.locator('select').last().inputValue()) === '8', 'day starts at 8 AM');
+    await shot(p2, '15-night-schedule');
+    currentPage = page;
+    await ctx2.close();
   });
 
   await step('no console errors', async () => {

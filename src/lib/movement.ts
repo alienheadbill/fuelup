@@ -1,6 +1,6 @@
 import type { DateKey, JournalEntry, MovementSession, MovementSlot, Settings } from '../types';
-import { addDays, minutesToTime, parseTime } from './dates';
-import { enabledBlocks, type ResolvedDay } from './schedule';
+import { addDays, dayMinutes, minutesToTime } from './dates';
+import { enabledBlocks, workWindow, type ResolvedDay } from './schedule';
 import { average } from './stats';
 
 export interface MovementPlanItem {
@@ -12,7 +12,6 @@ export interface MovementPlanItem {
 }
 
 const round15 = (m: number) => Math.round(m / 15) * 15;
-const clampDay = (m: number) => Math.min(Math.max(m, 0), 23 * 60 + 45);
 
 /**
  * Suggested movement times for a day, anchored to that day's shift and eating blocks
@@ -20,21 +19,26 @@ const clampDay = (m: number) => Math.min(Math.max(m, 0), 23 * 60 + 45);
  */
 export function movementPlan(settings: Settings, day: ResolvedDay): MovementPlanItem[] {
   if (!settings.movement.enabled) return [];
+  const ds = settings.dayStartHour;
+  // Work in minutes within the food day so overnight schedules stay in order.
+  const dm = (t: string) => dayMinutes(t, ds);
+  const lo = ds * 60;
+  const hi = lo + 1440 - 15;
+  const clampDay = (m: number) => Math.min(Math.max(m, lo), hi);
   const blocks = enabledBlocks(day);
   const items: MovementPlanItem[] = [];
-  const first = blocks[0] ? parseTime(blocks[0].time) : 9 * 60;
-  const last = blocks.length ? parseTime(blocks[blocks.length - 1].time) : 21 * 60;
+  const first = blocks[0] ? dm(blocks[0].time) : 9 * 60;
+  const last = blocks.length ? dm(blocks[blocks.length - 1].time) : 21 * 60;
 
   items.push({ slot: 'wake', time: minutesToTime(clampDay(first - settings.movement.wakeLeadMinutes)), routineId: 'wake-unstiffen', alternatives: ['one-minute'] });
 
   if (day.shift !== 'off' && day.workStart && day.workEnd) {
-    const s = parseTime(day.workStart);
-    const e = parseTime(day.workEnd);
+    const { start: s, end: e } = workWindow(day.workStart, day.workEnd, ds) as { start: number; end: number };
     items.push({ slot: 'midshift', time: minutesToTime(round15((s + e) / 2)), routineId: 'kitchen-reset', alternatives: ['one-minute'] });
     items.push({ slot: 'aftershift', time: minutesToTime(clampDay(e + 15)), routineId: 'after-shift', alternatives: [] });
   } else {
     const pm = blocks.find((b) => b.id === 'pm_snack');
-    const t = pm ? parseTime(pm.time) - 60 : 14 * 60 + 30;
+    const t = pm ? dm(pm.time) - 60 : 14 * 60 + 30;
     items.push({
       slot: 'afternoon',
       time: minutesToTime(clampDay(round15(t))),
@@ -44,7 +48,7 @@ export function movementPlan(settings: Settings, day: ResolvedDay): MovementPlan
   }
 
   items.push({ slot: 'winddown', time: minutesToTime(clampDay(last + 45)), routineId: 'wind-down', alternatives: [] });
-  return items.sort((a, b) => parseTime(a.time) - parseTime(b.time));
+  return items.sort((a, b) => dm(a.time) - dm(b.time));
 }
 
 export function sessionForSlot(sessions: MovementSession[], date: DateKey, slot: MovementSlot): MovementSession | undefined {

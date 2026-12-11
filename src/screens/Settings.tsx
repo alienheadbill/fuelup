@@ -5,7 +5,7 @@ import { goBack, navigate, useToday } from '../state/hooks';
 import { backupFilename, makeBackup, parseBackup, shareOrDownload } from '../lib/backup';
 import { buildIcs, type IcsEvent } from '../lib/ics';
 import { enabledBlocks, resolveDay } from '../lib/schedule';
-import { formatDate, rangeDays } from '../lib/dates';
+import { calendarDateFor, formatDate, rangeDays } from '../lib/dates';
 import { planId } from '../lib/generator';
 import { reminderSupport, requestNotificationPermission, showNotification, type ReminderSupport } from '../lib/reminders';
 import { latestWeight } from '../lib/stats';
@@ -78,7 +78,7 @@ export default function Settings() {
         const recipe = entry?.recipeId ? store.recipeMap[entry.recipeId] : undefined;
         events.push({
           uid: `${d}-${b.id}@fuelup`,
-          date: d,
+          date: calendarDateFor(d, b.time, settings.dayStartHour),
           time: b.time,
           durationMin: 20,
           title: `${b.label}${recipe ? `: ${recipe.name}` : ''}`,
@@ -91,7 +91,7 @@ export default function Settings() {
       for (const d of rangeDays(today, Number(icsDays))) {
         for (const m of movementPlan(settings, resolveDay(settings, d, store.overrideMap[d]))) {
           const r = ROUTINE_MAP[m.routineId];
-          events.push({ uid: `${d}-mv-${m.slot}@fuelup`, date: d, time: m.time, durationMin: Math.max(5, routineMinutes(r)), title: `Move: ${r.name} (${routineMinutes(r)} min)`, description: 'Gentle routine from FuelUp. Skip it if you are not up to it.', alarmMinutesBefore: settings.reminders.leadMinutes });
+          events.push({ uid: `${d}-mv-${m.slot}@fuelup`, date: calendarDateFor(d, m.time, settings.dayStartHour), time: m.time, durationMin: Math.max(5, routineMinutes(r)), title: `Move: ${r.name} (${routineMinutes(r)} min)`, description: 'Gentle routine from FuelUp. Skip it if you are not up to it.', alarmMinutesBefore: settings.reminders.leadMinutes });
         }
       }
     }

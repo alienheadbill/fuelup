@@ -5,7 +5,7 @@ import { goBack, navigate, useToday } from '../state/hooks';
 import { EXERCISES, ROUTINES, ROUTINE_MAP, routineMinutes, SLOT_LABELS, type Routine } from '../data/routines';
 import { movementPlan, sessionForSlot, stiffnessComparison } from '../lib/movement';
 import { resolveDay } from '../lib/schedule';
-import { addDays, formatTime, minutesIntoDay, parseTime, startOfWeek } from '../lib/dates';
+import { addDays, dayMinutes, formatTime, minutesIntoDay, startOfWeek } from '../lib/dates';
 import { uid } from '../lib/id';
 import { Button, Card, Chip, Field, IconButton, ScreenHeader, SectionTitle, Toggle, cx, inputClass, useToast } from '../components/ui';
 import { Icon } from '../components/Icon';
@@ -55,7 +55,7 @@ function MoveHome() {
                 const r = ROUTINE_MAP[p.routineId];
                 const done = sessionForSlot(data.movement, today, p.slot);
                 const full = done && done.stepsDone >= done.stepsTotal;
-                const upcoming = !done && parseTime(p.time) >= mins - 60;
+                const upcoming = !done && dayMinutes(p.time, settings.dayStartHour) >= mins - 60;
                 return (
                   <li key={p.slot} className="py-3">
                     <div className="flex items-start gap-3">

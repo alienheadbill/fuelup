@@ -26,7 +26,12 @@ export function migrateSettings(saved: Partial<Settings> | undefined, today: str
     reminders: { ...d.reminders, ...saved.reminders },
     planner: { ...d.planner, ...saved.planner },
     movement: { ...d.movement, ...saved.movement },
-    shifts: { ...d.shifts, ...saved.shifts },
+    // Merge each shift so older saves gain new fields (wake/bed/enabled) without losing edits.
+    shifts: {
+      morning: { ...d.shifts.morning, ...saved.shifts?.morning },
+      evening: { ...d.shifts.evening, ...saved.shifts?.evening },
+      off: { ...d.shifts.off, ...saved.shifts?.off, enabled: true },
+    },
     pattern: { ...d.pattern, ...saved.pattern },
     schemaVersion: SCHEMA_VERSION,
     id: 'settings',

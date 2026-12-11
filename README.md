@@ -2,7 +2,7 @@
 
 A calm, personal eating-schedule and meal-planning app for consistent eating and **medically supervised** weight restoration. It is not a calorie-counting or weight-loss app.
 
-- Six eating blocks a day, timed around morning shifts, evening shifts and days off, with alternating weekends.
+- Six eating blocks a day, timed around your own shifts (any hours, including overnight) and work pattern: same days every week, rotating weekends, or changing week to week.
 - Suggests foods you already like, from 79 recipes built around your preferences.
 - Logs whatever you actually eat (a few bites counts), with a low-appetite mode that offers easier options.
 - Short, gentle movement routines for morning stiffness, long shifts on your feet, and staying alert — not calorie burning.
