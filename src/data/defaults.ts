@@ -79,8 +79,10 @@ export function suggestBlockTimes(wake: string, bed: string): string[] {
 export interface CycleOptions {
   /** Weekend pattern: one worked weekend every `weeks` weeks (1 = every weekend). */
   weeks?: number;
-  /** Friday before and Monday after a worked weekend are days off. */
+  /** Friday before a worked Saturday and Monday after a worked Sunday are days off. */
   bridgeDaysOff?: boolean;
+  /** Which days of the worked weekend are worked. */
+  weekendDays?: 'both' | 'sat' | 'sun';
   /** Fixed pattern: which weekdays are work days, Monday first. */
   workDays?: boolean[];
   shift?: ShiftType;
@@ -100,13 +102,18 @@ export function buildCycle(preset: PatternPreset, opts: CycleOptions = {}): Shif
   }
   const weeks = Math.min(4, Math.max(1, opts.weeks ?? 2));
   const bridge = opts.bridgeDaysOff ?? true;
+  const days = opts.weekendDays ?? 'both';
+  const sat = days !== 'sun';
+  const sun = days !== 'sat';
   const cycle: ShiftType[] = [];
   for (let k = 0; k < weeks; k++) {
     const worked = k === weeks - 1;
-    const week: ShiftType[] = worked ? [w, w, w, w, bridge ? 'off' : w, w, w] : [w, w, w, w, w, 'off', 'off'];
+    const week: ShiftType[] = worked
+      ? [w, w, w, w, bridge && sat ? 'off' : w, sat ? w : 'off', sun ? w : 'off']
+      : [w, w, w, w, w, 'off', 'off'];
     cycle.push(...week);
   }
-  if (bridge) cycle[0] = 'off'; // Monday after the worked weekend (the cycle wraps around)
+  if (bridge && sun) cycle[0] = 'off'; // Monday after the worked Sunday (the cycle wraps around)
   return cycle;
 }
 

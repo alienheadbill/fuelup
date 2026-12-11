@@ -225,6 +225,15 @@ export interface LogEntry {
   /** Nutrition actually consumed. */
   nutrition: Nutrition;
   note: string;
+  /** Logged from the food list (builtin id, "off:…" online, or "mine:…" custom). */
+  foodId?: string;
+  /** Food name without the amount, for recognising it again later. */
+  foodName?: string;
+  /** Label of one serving, for custom/online foods. */
+  foodLabel?: string;
+  /** Amount as entered, e.g. 2 + "slice". */
+  amount?: number;
+  unit?: string;
 }
 
 export interface Leftover {

@@ -127,16 +127,43 @@ try {
     await page.getByText('Saved for later', { exact: true }).first().waitFor();
   });
 
-  await step('quick add a custom food', async () => {
+  await step('describe a meal in plain words and log the estimate', async () => {
     const before = await kcal();
     await page.getByRole('button', { name: 'Quick add food' }).click();
-    await page.getByRole('radio', { name: 'Something else' }).click();
-    await page.getByPlaceholder('e.g. Staff meal: chicken sandwich').fill('Staff meal sandwich');
-    await page.getByLabel('Calories').fill('250');
-    await page.getByLabel('Protein').fill('15');
-    await page.getByRole('button', { name: 'Log it' }).last().click();
-    await page.waitForTimeout(200);
+    await page.getByLabel('What did you have?').fill('2 slices of pepperoni pizza and a large coke');
+    await page.getByText('Pepperoni pizza', { exact: true }).waitFor();
+    await page.getByText('Soda', { exact: true }).waitFor();
+    const total = async () => Number((await page.getByTestId('describe-total').innerText()).replace(/[~, kcal]/g, ''));
+    assert((await total()) === 995, `estimate 620 + 375, got ${await total()}`);
+    // Edit an amount: 3 slices instead of 2
+    await page.getByLabel('Amount of Pepperoni pizza').fill('3');
+    await page.waitForTimeout(100);
+    assert((await total()) === 1305, `after edit ${await total()}`);
+    // Ate half of it
+    await page.getByRole('radio', { name: '½' }).click();
+    assert((await total()) === 653, `half ${await total()}`);
+    await shot(page, '03b-describe');
+    await page.getByRole('button', { name: /^Log 2 items/ }).click();
+    await page.waitForTimeout(250);
+    const after = await kcal();
+    assert(after - before >= 652 && after - before <= 654, `logged ${after - before}`);
+  });
+
+  await step('unknown food: enter it once, recognised next time', async () => {
+    const before = await kcal();
+    await page.getByRole('button', { name: 'Quick add food' }).click();
+    await page.getByLabel('What did you have?').fill('staff meal special');
+    await page.getByText(/Not sure what/).waitFor();
+    await page.getByRole('button', { name: 'Enter it myself' }).click();
+    await page.getByLabel(/^Calories for/).fill('250');
+    await page.getByLabel(/^Protein for/).fill('15');
+    await page.getByRole('button', { name: /^Log 1 item/ }).click();
+    await page.waitForTimeout(250);
     assert((await kcal()) === before + 250, 'custom food adds 250');
+    await page.getByRole('button', { name: 'Quick add food' }).click();
+    await page.getByLabel('What did you have?').fill('a staff meal special');
+    await page.getByText(/your earlier entry/).waitFor();
+    await page.getByRole('button', { name: 'Close' }).click();
   });
 
   await step('swap the next meal', async () => {

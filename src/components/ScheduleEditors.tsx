@@ -123,22 +123,25 @@ export function PatternSetup({ settings, today, onChange, initial }: { settings:
   const [weeks, setWeeks] = useState(2);
   const [weeksAway, setWeeksAway] = useState(1);
   const [bridge, setBridge] = useState(true);
+  const [weekendDays, setWeekendDays] = useState<'both' | 'sat' | 'sun'>('both');
   const [cycle, setCycle] = useState<ShiftType[]>(initial?.cycle ?? buildCycle('weekends', { weeks: 2 }));
   const [anchor, setAnchor] = useState(initial?.anchorDate ?? anchorFor(today, 0));
 
-  function rebuild(next: { preset?: PatternPreset; workDays?: boolean[]; weeks?: number; weeksAway?: number; bridge?: boolean }) {
+  function rebuild(next: { preset?: PatternPreset; workDays?: boolean[]; weeks?: number; weeksAway?: number; bridge?: boolean; weekendDays?: 'both' | 'sat' | 'sun' }) {
     const p = next.preset ?? preset;
     const wd = next.workDays ?? workDays;
     const wk = next.weeks ?? weeks;
     const away = Math.min(next.weeksAway ?? weeksAway, wk - 1);
     const br = next.bridge ?? bridge;
-    const c = buildCycle(p, { workDays: wd, weeks: wk, bridgeDaysOff: br });
+    const wkd = next.weekendDays ?? weekendDays;
+    const c = buildCycle(p, { workDays: wd, weeks: wk, bridgeDaysOff: br, weekendDays: wkd });
     const a = p === 'weekends' ? anchorFor(today, weekIndexForNextWorkedWeekend(wk, away)) : anchorFor(today, 0);
     setPreset(p);
     setWorkDays(wd);
     setWeeks(wk);
     setWeeksAway(away);
     setBridge(br);
+    setWeekendDays(wkd);
     setCycle(c);
     setAnchor(a);
     onChange({ preset: p, cycle: c, anchorDate: a });
@@ -188,7 +191,15 @@ export function PatternSetup({ settings, today, onChange, initial }: { settings:
               <Segmented size="sm" label="Next working weekend" value={String(weeksAway)} onChange={(v) => rebuild({ weeksAway: Number(v) })} options={awayOptions.map((l, i) => ({ value: String(i), label: l }))} />
             </Field>
           )}
-          <Toggle checked={bridge} onChange={(v) => rebuild({ bridge: v })} label="Friday before and Monday after are off" description="Common when working a weekend. Turn off if you work those days too." />
+          <Field label="Which weekend days do you work?">
+            <Segmented size="sm" label="Weekend days worked" value={weekendDays} onChange={(v) => rebuild({ weekendDays: v })} options={[{ value: 'both', label: 'Both' }, { value: 'sat', label: 'Saturday' }, { value: 'sun', label: 'Sunday' }]} />
+          </Field>
+          <Toggle
+            checked={bridge}
+            onChange={(v) => rebuild({ bridge: v })}
+            label={weekendDays === 'sat' ? 'Friday before is off' : weekendDays === 'sun' ? 'Monday after is off' : 'Friday before and Monday after are off'}
+            description="Common when working a weekend. Turn off if you work those days too."
+          />
         </div>
       )}
 

@@ -1,6 +1,6 @@
 # Handoff — current state (2026-12-11)
 
-**Status:** v0.3.0. Phases 1–8 complete plus generic schedules (any shift hours incl. overnight, pattern presets). All 80 unit tests and all 29 e2e steps pass (iPhone 13 viewport, light + dark, desktop layout, offline, reload persistence, backup round-trip, date rollover).
+**Status:** v0.4.0. Phases 1–8 complete, plus generic schedules and plain-language food logging. All 94 unit tests and all 30 e2e steps pass (iPhone 13 viewport, light + dark, desktop layout, offline, reload persistence, backup round-trip, date rollover).
 
 ## Verified
 - Unit (Vitest): dates/DST, shift pattern & overrides, block timing, recipe integrity (79 recipes, plausible nutrition, no seeded dislikes), portion math, generator (determinism, locks, exclusions incl. allergies, work-friendly blocks, prep filter, leftovers), grocery (batches, consolidation, pantry), backup validation, stats/correlations, ICS.
@@ -20,7 +20,14 @@
 - Two work-shift slots (keys `morning`/`evening`, user-named) + `off`; `enabled` hides unused slots. Pattern presets built by `buildCycle` in src/data/defaults.ts; 1–4 week cycles.
 - Overnight support relies on `dayStartHour` (food-day boundary) and `dayMinutes()`: compare block times with the clock only through that helper.
 
+## Food logging notes
+- Food list: src/data/foodDb.ts (~210 entries, per default unit, with unit and size factors). Parser: src/lib/foodParser.ts (split → amount → match → resolve), fully tested in tests/foodParser.test.ts.
+- Online search: src/lib/onlineFoods.ts → search.openfoodfacts.org (CORS allows the Pages origin). Only on user tap.
+- "My foods" are derived from past logs (foodId mine:/off:), no separate store.
+
 ## Known issues / limitations
+- Food estimates assume typical portions; mixed homemade dishes may need manual adjustment.
+- Logged entries can be deleted (with undo) but not edited in place yet.
 - One food-day boundary applies to every day. A night worker whose day-off wake time is earlier than that boundary would see those early meals counted on the previous day.
 - Reminders fire only while the app is open (no push server by design). ICS export is the fallback; it does not auto-update when the schedule changes.
 - Nutrition values are estimates from a typical-ingredient table.

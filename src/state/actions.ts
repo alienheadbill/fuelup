@@ -21,6 +21,11 @@ export interface LogInput {
   saveRest?: boolean;
   /** Logged from a saved leftover. */
   leftoverId?: string;
+  foodId?: string;
+  foodName?: string;
+  foodLabel?: string;
+  amount?: number;
+  unit?: string;
 }
 
 export function planContext(store: Store): PlanContext {
@@ -65,6 +70,10 @@ export function useActions() {
         fraction: input.fraction,
         nutrition: consumedNutrition(input.perServing, input.servings, input.fraction),
         note: input.note ?? '',
+        ...(input.foodId ? { foodId: input.foodId } : {}),
+        ...(input.foodName ? { foodName: input.foodName } : {}),
+        ...(input.foodLabel ? { foodLabel: input.foodLabel } : {}),
+        ...(input.amount !== undefined ? { amount: input.amount, unit: input.unit } : {}),
       };
       await put('logs', entry);
       if (input.leftoverId) {

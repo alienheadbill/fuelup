@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 — 2026-12-11
+Log anything you ate, in plain words.
+- "Describe it" logging: type e.g. "2 slices of pepperoni pizza and a large coke"; FuelUp splits it into items, reads amounts ("half a", "2 cups", "8 oz", "a couple"), sizes ("large") and units, and estimates calories, protein, carbs and fat for each.
+- Built-in food list of ~210 everyday foods (fast food, takeout, snacks, drinks, staples) with typical portions; works offline.
+- Every estimate is editable before logging (amount, size, unit, or pick another match); weak matches are labelled "Best guess"; unknown foods are never guessed silently.
+- Optional online search for packaged and branded foods via Open Food Facts (free, no account), only when tapped; only the typed words are sent.
+- Foods you enter yourself (or find online) are remembered and recognised next time.
+- "How much did you eat?" portion buttons apply to the whole meal.
+- Weekend rotations can be Saturday-only or Sunday-only; the day off next to it follows the day worked.
+
 ## 0.3.0 — 2026-12-11
 Schedules now work for any job, not just the original one.
 - Setup asks for your own shift name and hours (any times, including overnight), wake and bed times, an optional second shift type, or "not working right now".

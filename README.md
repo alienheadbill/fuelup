@@ -4,7 +4,7 @@ A calm, personal eating-schedule and meal-planning app for consistent eating and
 
 - Six eating blocks a day, timed around your own shifts (any hours, including overnight) and work pattern: same days every week, rotating weekends, or changing week to week.
 - Suggests foods you already like, from 79 recipes built around your preferences.
-- Logs whatever you actually eat (a few bites counts), with a low-appetite mode that offers easier options.
+- Log what you ate in plain words ("a turkey sandwich and chocolate milk") and get an instant estimate, from a built-in list of everyday foods or an optional online search. A few bites counts, and there's a low-appetite mode with easier options.
 - Short, gentle movement routines for morning stiffness, long shifts on your feet, and staying alert — not calorie burning.
 - Works offline, installs to the iPhone Home Screen, and keeps all data on your device. No account needed.
 
@@ -49,4 +49,4 @@ See ARCHITECTURE.md for structure and decisions, ROADMAP.md for status, and HAND
 The app uses relative paths and hash routing, so it works from any sub-path. A public Pages site is visible to anyone with the link, but it contains only the app: personal data stays on each device.
 
 ## Privacy
-No accounts, analytics, ads or network calls with your data. The architecture leaves room for optional, opt-in cloud sync and AI features later.
+No accounts, analytics, ads or network calls with your data. The one optional exception: tapping "Search online" when logging a food sends only the words you typed to Open Food Facts, a free public food database. The architecture leaves room for optional, opt-in cloud sync and AI features later.

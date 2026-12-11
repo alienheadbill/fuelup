@@ -28,6 +28,11 @@ describe('pattern presets', () => {
     expect(c.slice(14, 21)).toEqual([W, W, W, W, W, O, O]);
     expect(c.slice(21, 28)).toEqual([W, W, W, W, O, W, W]);
   });
+  it('only one weekend day worked', () => {
+    expect(buildCycle('weekends', { weeks: 2, weekendDays: 'sat' })).toEqual([W, W, W, W, W, O, O, W, W, W, W, O, W, O]);
+    expect(buildCycle('weekends', { weeks: 2, weekendDays: 'sun' })).toEqual([O, W, W, W, W, O, O, W, W, W, W, W, O, W]);
+    expect(buildCycle('weekends', { weeks: 1, weekendDays: 'sat', bridgeDaysOff: false })).toEqual([W, W, W, W, W, W, O]);
+  });
   it('not working / varies: every day off', () => {
     expect(buildCycle('none')).toEqual(Array(7).fill(O));
     expect(buildCycle('varies')).toEqual(Array(7).fill(O));

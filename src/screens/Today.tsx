@@ -11,7 +11,8 @@ import { formatKcal, formatQty, portionLabel } from '../lib/nutrition';
 import { Button, Card, Chip, IconButton, ScreenHeader, SectionTitle, Sheet, Stepper, Toggle, cx, inputClass, useToast } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { MoveCard } from '../components/MoveCard';
-import { LogSheet, LowAppetiteSheet, NutritionLine, QuickAddSheet, RecipePickerSheet, WeightSheet, type LoggableItem } from '../components/sheets';
+import { LogSheet, LowAppetiteSheet, NutritionLine, RecipePickerSheet, WeightSheet, type LoggableItem } from '../components/sheets';
+import { QuickAddSheet } from '../components/FoodLogSheet';
 
 type SheetState =
   | { type: 'none' }
