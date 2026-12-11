@@ -5,10 +5,10 @@ import { amountLabel, itemNutrition, multiplier, parseMeal, rankFoods, resolveIt
 import { myFoodsFromLogs, searchOnlineFoods } from '../lib/onlineFoods';
 import { PORTIONS, formatKcal, recipeNutrition, sumN } from '../lib/nutrition';
 import { useStore } from '../state/store';
-import { useActions } from '../state/actions';
+import { clockNow, useActions } from '../state/actions';
 import { Button, Field, IconButton, NumberInput, Segmented, Sheet, cx, inputClass, useToast } from './ui';
 import { Icon } from './Icon';
-import { NutritionLine, RecipeRow, encouragement, type LoggableItem } from './sheets';
+import { NutritionLine, RecipeRow, WhenField, encouragement, type LoggableItem } from './sheets';
 
 interface Row extends ParsedItem {
   key: string;
@@ -33,6 +33,7 @@ export function QuickAddSheet({ open, onClose, date, blocks, defaultBlock, onPic
   const [text, setText] = useState('');
   const [rows, setRows] = useState<Row[]>([]);
   const [portion, setPortion] = useState<number>(1);
+  const [time, setTime] = useState(clockNow());
   const [q, setQ] = useState('');
   const parsedFor = useRef('');
 
@@ -46,6 +47,7 @@ export function QuickAddSheet({ open, onClose, date, blocks, defaultBlock, onPic
       setText('');
       setRows([]);
       setPortion(1);
+      setTime(clockNow());
       setQ('');
       parsedFor.current = '';
     }
@@ -111,6 +113,7 @@ export function QuickAddSheet({ open, onClose, date, blocks, defaultBlock, onPic
           foodLabel: r.food.source !== 'builtin' ? r.food.label : undefined,
           amount: r.amount,
           unit: r.sizeKey ? `${r.sizeKey} ${r.unitKey}` : r.unitKey,
+          time,
         });
       } else if (r.manual) {
         const name = r.manual.name.trim();
@@ -119,6 +122,7 @@ export function QuickAddSheet({ open, onClose, date, blocks, defaultBlock, onPic
           perServing: { calories: r.manual.kcal ?? 0, protein: r.manual.protein ?? 0, carbs: 0, fat: 0 },
           servings: 1, portion: portion === 1 ? 'full' : 'custom', fraction: portion,
           foodId: `mine:${name.toLowerCase()}`, foodName: name,
+          time,
         });
       }
     }
@@ -273,6 +277,7 @@ export function QuickAddSheet({ open, onClose, date, blocks, defaultBlock, onPic
                 ))}
               </div>
               <p className="mt-2 text-xs text-faint">Estimates from typical portions — adjust amounts if yours were bigger or smaller.</p>
+              <div className="mt-4"><WhenField value={time} onChange={setTime} /></div>
             </div>
           )}
         </>

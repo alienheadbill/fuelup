@@ -46,3 +46,12 @@ describe('tracking mode settings', () => {
     expect(migrateSettings(chose, '2026-12-11').mode).toBe('schedule');
   });
 });
+
+import { timestampFor } from '../src/state/actions';
+describe('time eaten', () => {
+  it('places a clock time on the food day, with after-midnight times on the next date', () => {
+    expect(timestampFor('2026-12-11', '13:05', 3)).toBe(new Date(2026, 11, 11, 13, 5).toISOString());
+    expect(timestampFor('2026-12-11', '01:30', 3)).toBe(new Date(2026, 11, 12, 1, 30).toISOString());
+    expect(timestampFor('2026-12-11', '01:30', 0)).toBe(new Date(2026, 11, 11, 1, 30).toISOString());
+  });
+});

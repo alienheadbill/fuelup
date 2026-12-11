@@ -3,7 +3,7 @@ import type { BlockId, DateKey, Nutrition, PortionKey, Recipe, SlotKind } from '
 import { Button, Chip, Field, NumberInput, Segmented, Sheet, Stepper, TextInput, Toggle, cx, inputClass, useToast } from './ui';
 import { Icon } from './Icon';
 import { useStore } from '../state/store';
-import { useActions, planContext } from '../state/actions';
+import { clockNow, useActions, planContext } from '../state/actions';
 import { PORTIONS, consumedNutrition, formatQty, formatKcal, portionFraction, recipeNutrition } from '../lib/nutrition';
 import { alternatives, candidates, hashString } from '../lib/generator';
 import { blockLabel } from '../data/defaults';
@@ -31,6 +31,32 @@ export function NutritionLine({ n, className }: { n: Nutrition; className?: stri
   );
 }
 
+// ───────────── When did you eat it? ─────────────
+/** Time eaten: defaults to now, quick "earlier" buttons, or any time. */
+export function WhenField({ value, onChange }: { value: string; onChange: (t: string) => void }) {
+  const shift = (min: number) => {
+    const d = new Date(Date.now() - min * 60_000);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  };
+  const options: [string, number][] = [['Now', 0], ['30 min ago', 30], ['1 hr ago', 60], ['2 hr ago', 120]];
+  return (
+    <div>
+      <div className="mb-1 text-[13px] font-medium text-muted">When did you eat it?</div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {options.map(([label, min]) => {
+          const t = shift(min);
+          return (
+            <button key={label} type="button" aria-pressed={value === t} onClick={() => onChange(t)} className={cx('min-h-10 rounded-full px-3 text-[13px] font-semibold transition', value === t ? 'bg-accent text-on-accent' : 'bg-raised text-ink')}>
+              {label}
+            </button>
+          );
+        })}
+        <input type="time" value={value} onChange={(e) => e.target.value && onChange(e.target.value)} className={cx(inputClass, 'ml-auto w-32')} aria-label="Time eaten" />
+      </div>
+    </div>
+  );
+}
+
 // ───────────── Portion logger ─────────────
 export function LogSheet({ open, onClose, date, blockId, item, initialPortion = 'full', onLogged }: { open: boolean; onClose: () => void; date: DateKey; blockId: BlockId | null; item: LoggableItem | null; initialPortion?: PortionKey; onLogged?: () => void }) {
   const actions = useActions();
@@ -40,6 +66,7 @@ export function LogSheet({ open, onClose, date, blockId, item, initialPortion = 
   const [servings, setServings] = useState(1);
   const [saveRest, setSaveRest] = useState(false);
   const [note, setNote] = useState('');
+  const [time, setTime] = useState(clockNow());
 
   useEffect(() => {
     if (open && item) {
@@ -48,6 +75,7 @@ export function LogSheet({ open, onClose, date, blockId, item, initialPortion = 
       setSaveRest(false);
       setNote('');
       setCustomPct(60);
+      setTime(clockNow());
     }
   }, [open, item, initialPortion]);
 
@@ -58,7 +86,7 @@ export function LogSheet({ open, onClose, date, blockId, item, initialPortion = 
 
   async function submit() {
     if (!item) return;
-    await actions.logFood({ date, blockId, recipeId: item.recipeId, name: item.name, perServing: item.perServing, servings, portion, fraction, note, saveRest: canSaveRest && saveRest, leftoverId: item.leftoverId });
+    await actions.logFood({ date, blockId, recipeId: item.recipeId, name: item.name, perServing: item.perServing, servings, portion, fraction, note, saveRest: canSaveRest && saveRest, leftoverId: item.leftoverId, time });
     toast(canSaveRest && saveRest ? 'Logged, and the rest is saved for later.' : encouragement(item.name + date + portion));
     onLogged?.();
     onClose();
@@ -125,6 +153,8 @@ export function LogSheet({ open, onClose, date, blockId, item, initialPortion = 
           {eaten.protein} g protein · {eaten.carbs} g carbs · {eaten.fat} g fat
         </div>
       </div>
+
+      <div className="mt-4"><WhenField value={time} onChange={setTime} /></div>
 
       {canSaveRest && <Toggle checked={saveRest} onChange={setSaveRest} label="Save the rest for later" description="Adds it to your leftovers so it can come back as a snack." />}
 

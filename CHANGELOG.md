@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1 — 2026-12-11
+- "When did you eat it?" when logging: defaults to now, quick Now / 30 min / 1 hr / 2 hr ago buttons, or any time. Times after midnight stay with the right day.
+- Editing an entry's time re-sorts the day and updates "last ate" and times-eaten counts.
+
 ## 0.5.0 — 2026-12-11
 Simpler by default: just track what you eat.
 - New default "Just track" mode: Today shows calories (and the target if set), how many times you've eaten, time since you last ate, a big "Log food" button, today's food by time, weight and goal progress. No shifts, eating blocks or meal plan.

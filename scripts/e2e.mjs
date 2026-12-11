@@ -443,6 +443,9 @@ try {
     assert((await p3.getByText('Eating block').count()) === 0, 'no block picker in tracking mode');
     await p3.getByLabel('What did you have?').fill('a turkey sandwich and chocolate milk');
     await p3.getByText('Turkey sandwich', { exact: true }).waitFor();
+    // Say when it was eaten: 11:15 (45 min before "now" = 12:00)
+    await p3.getByText('When did you eat it?').waitFor();
+    await p3.getByLabel('Time eaten').fill('11:15');
     // After typing, Chromium's phone emulation offsets the visual viewport (like an on-screen
     // keyboard) and mis-aims pointer clicks by that offset; activate the button directly.
     await p3.getByRole('button', { name: /^Log 2 items/ }).dispatchEvent('click');
@@ -450,20 +453,26 @@ try {
     const kcal3 = async () => Number((await p3.getByTestId('kcal-today').innerText()).replace(/,/g, ''));
     assert((await kcal3()) === 558, `350 + 208, got ${await kcal3()}`);
     await p3.getByText(/eaten 1 time/).waitFor();
-    await p3.getByText(/Last ate just now/).waitFor();
+    await p3.getByText(/Last ate 45 min ago/).waitFor();
+    await p3.getByText('11:15 AM', { exact: true }).waitFor();
     // Four hours later: gentle nudge
     await p3.clock.runFor(4 * 60 * 60 * 1000);
-    await p3.getByText(/It's been 4 hr since you last ate/).waitFor();
+    await p3.getByText(/It's been 4 hr 45 min since you last ate/).waitFor();
     await shot(p3, '17-track-today-nudge');
     // Edit an entry
     await p3.getByRole('button', { name: /^Edit Turkey sandwich/ }).click();
     await p3.getByLabel('Calories').fill('400');
-    await p3.getByRole('button', { name: 'Save' }).click();
+    await p3.getByLabel('Time eaten').fill('13:30'); // actually had it at 1:30 PM
+    await p3.getByRole('button', { name: 'Save' }).dispatchEvent('click');
     await p3.waitForTimeout(200);
     assert((await kcal3()) === 608, `after edit ${await kcal3()}`);
+    await p3.getByText('1:30 PM', { exact: true }).waitFor();
+    // Two separate times now: the sandwich at 1:30 PM and the milk at 11:15 AM
+    await p3.getByText(/eaten 2 times/).waitFor();
+    await p3.getByText(/Last ate 2 hr 30 min ago/).waitFor();
     // History
     await p3.getByRole('navigation').last().getByText('History').click();
-    await p3.getByText(/Ate 1 time/).waitFor();
+    await p3.getByText(/Ate 2 times/).waitFor();
     await p3.getByRole('button', { name: 'Add food to this day' }).waitFor();
     await shot(p3, '18-history');
     // Progress shows how often, not eating blocks

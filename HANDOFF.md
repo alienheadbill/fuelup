@@ -1,6 +1,6 @@
 # Handoff — current state (2026-12-11)
 
-**Status:** v0.5.0. Tracking mode is the default; the schedule/meal plan is optional. All 100 unit tests and all 31 e2e steps pass (iPhone 13 viewport, light + dark, desktop layout, offline, reload persistence, backup round-trip, date rollover).
+**Status:** v0.5.0. Tracking mode is the default; the schedule/meal plan is optional. All 101 unit tests and all 31 e2e steps pass (iPhone 13 viewport, light + dark, desktop layout, offline, reload persistence, backup round-trip, date rollover).
 
 ## Verified
 - Unit (Vitest): dates/DST, shift pattern & overrides, block timing, recipe integrity (79 recipes, plausible nutrition, no seeded dislikes), portion math, generator (determinism, locks, exclusions incl. allergies, work-friendly blocks, prep filter, leftovers), grocery (batches, consolidation, pantry), backup validation, stats/correlations, ICS.

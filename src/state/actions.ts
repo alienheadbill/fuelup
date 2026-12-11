@@ -26,6 +26,8 @@ export interface LogInput {
   foodLabel?: string;
   amount?: number;
   unit?: string;
+  /** Clock time it was eaten ("HH:MM") on `date`'s food day. Defaults to now. */
+  time?: string;
 }
 
 export function planContext(store: Store): PlanContext {
@@ -62,7 +64,7 @@ export function useActions() {
         id: uid('log'),
         date: input.date,
         blockId: input.blockId,
-        loggedAt: loggedAtFor(input.date, store.settings.dayStartHour),
+        loggedAt: input.time ? timestampFor(input.date, input.time, store.settings.dayStartHour) : loggedAtFor(input.date, store.settings.dayStartHour),
         recipeId: input.recipeId,
         name: input.name,
         servings: input.servings,
@@ -185,6 +187,23 @@ export function loggedAtFor(date: DateKey, dayStartHour: number, now = new Date(
   d.setHours(now.getHours(), now.getMinutes(), 0, 0);
   if (now.getHours() < dayStartHour) d.setDate(d.getDate() + 1);
   return d.toISOString();
+}
+
+/**
+ * Timestamp for a clock time on a food day. Times before the day boundary (e.g. 1 AM when
+ * the day starts at 3 AM) happen on the next calendar date.
+ */
+export function timestampFor(date: DateKey, time: string, dayStartHour: number): string {
+  const [h, m] = time.split(':').map(Number);
+  const d = new Date(`${date}T00:00:00`);
+  d.setHours(h, m, 0, 0);
+  if (h < dayStartHour) d.setDate(d.getDate() + 1);
+  return d.toISOString();
+}
+
+/** Current clock time as "HH:MM". */
+export function clockNow(now = new Date()): string {
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 }
 
 export function emptyJournal(date: DateKey): JournalEntry {
