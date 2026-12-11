@@ -33,6 +33,8 @@ export function migrateSettings(saved: Partial<Settings> | undefined, today: str
       off: { ...d.shifts.off, ...saved.shifts?.off, enabled: true },
     },
     pattern: { ...d.pattern, ...saved.pattern },
+    // Before v2 there was only the schedule-based app; v2 makes simple tracking the default.
+    mode: (saved.schemaVersion ?? 1) < 2 ? 'track' : saved.mode ?? 'track',
     schemaVersion: SCHEMA_VERSION,
     id: 'settings',
   };

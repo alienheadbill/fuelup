@@ -1,6 +1,6 @@
 # FuelUp
 
-A calm, personal eating-schedule and meal-planning app for consistent eating and **medically supervised** weight restoration. It is not a calorie-counting or weight-loss app.
+A calm, personal food tracker for **medically supervised** weight gain and restoration: log what you eat in plain words, see calories and how often you eat, and follow your weight toward a goal. An optional eating schedule and meal planner is there if you want more structure. It is not a weight-loss app.
 
 - Six eating blocks a day, timed around your own shifts (any hours, including overnight) and work pattern: same days every week, rotating weekends, or changing week to week.
 - Suggests foods you already like, from 79 recipes built around your preferences.
@@ -22,7 +22,8 @@ A calm, personal eating-schedule and meal-planning app for consistent eating and
 ## Screens
 | Screen | What it's for |
 |---|---|
-| Today | Current shift, next eating block, log / swap / low appetite, totals, weight, leftovers, check-in |
+| Today | Calories today, times eaten, time since you last ate, a "Log food" button, today's food, weight and goal progress (schedule mode: shift, next eating block, plan) |
+| History | Every logged day; edit entries or add food to past days |
 | Plan | 7-day plan: generate, regenerate (keeps locked and logged meals), swap, lock, scale portions, options |
 | Recipes | 79 recipes plus your own; filters; scaling; favorites; "available at work"; your food preferences, dislikes, allergies and restrictions |
 | Progress | Weight trend and milestones, intake history, eating-block consistency, appetite patterns, weekly/monthly tables |

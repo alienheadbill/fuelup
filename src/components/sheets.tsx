@@ -433,3 +433,63 @@ export function ConfirmSheet({ open, onClose, title, body, confirmLabel, danger,
 }
 
 export { Chip };
+
+// ───────────── Edit a logged entry ─────────────
+export function EditLogSheet({ entry, onClose }: { entry: import('../types').LogEntry; onClose: () => void }) {
+  const store = useStore();
+  const actions = useActions();
+  const toast = useToast();
+  const d = new Date(entry.loggedAt);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const [name, setName] = useState(entry.name);
+  const [kcal, setKcal] = useState<number | null>(entry.nutrition.calories);
+  const [protein, setProtein] = useState<number | null>(entry.nutrition.protein);
+  const [date, setDate] = useState(entry.date);
+  const [time, setTime] = useState(`${pad(d.getHours())}:${pad(d.getMinutes())}`);
+
+  async function save() {
+    const k = kcal ?? 0;
+    const ratio = entry.nutrition.calories > 0 ? k / entry.nutrition.calories : 1;
+    const [h, m] = time.split(':').map(Number);
+    const at = new Date(`${date}T00:00:00`);
+    at.setHours(h, m, 0, 0);
+    // Times after midnight but before the day boundary belong to the next calendar date.
+    if (h < store.settings.dayStartHour) at.setDate(at.getDate() + 1);
+    await store.put('logs', {
+      ...entry,
+      name: name.trim() || entry.name,
+      date,
+      loggedAt: at.toISOString(),
+      nutrition: { calories: Math.round(k), protein: Math.round(protein ?? 0), carbs: Math.round(entry.nutrition.carbs * ratio), fat: Math.round(entry.nutrition.fat * ratio) },
+    });
+    toast('Entry updated.');
+    onClose();
+  }
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="Edit entry"
+      footer={
+        <div className="flex gap-2">
+          <Button variant="danger" icon="trash" onClick={async () => { const prev = await actions.deleteLog(entry.id); toast('Entry removed.', prev && { label: 'Undo', run: () => actions.restoreLog(prev) }); onClose(); }}>Delete</Button>
+          <Button variant="primary" block onClick={save} disabled={kcal === null}>Save</Button>
+        </div>
+      }
+    >
+      <div className="space-y-3">
+        <Field label="What"><TextInput value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Calories"><NumberInput value={kcal} onChange={setKcal} min={0} max={6000} suffix="kcal" ariaLabel="Calories" /></Field>
+          <Field label="Protein"><NumberInput value={protein} onChange={setProtein} min={0} max={400} suffix="g" ariaLabel="Protein" /></Field>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Day"><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className={inputClass} aria-label="Day" /></Field>
+          <Field label="Time"><input type="time" value={time} onChange={(e) => e.target.value && setTime(e.target.value)} className={inputClass} aria-label="Time eaten" /></Field>
+        </div>
+        {entry.fraction < 1 && <p className="text-xs text-muted">Logged as {Math.round(entry.fraction * 100)}% of the serving; the calories above are what you ate.</p>}
+      </div>
+    </Sheet>
+  );
+}

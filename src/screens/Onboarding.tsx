@@ -38,6 +38,8 @@ export default function Onboarding() {
   const [shifts, setShifts] = useState<Record<ShiftType, ShiftDefinition>>({ ...s.shifts, evening: { ...s.shifts.evening, enabled: false } });
   const [pattern, setPattern] = useState<PatternChoice>({ preset: s.pattern.preset ?? 'weekends', cycle: s.pattern.cycle, anchorDate: s.pattern.anchorDate });
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<'track' | 'schedule'>('track');
+  const [goal, setGoal] = useState<number | null>(s.profile.goalWeightLb ?? null);
   const setShift = (t: ShiftType, patch: Partial<ShiftDefinition>) => setShifts((x) => ({ ...x, [t]: { ...x[t], ...patch } }));
   // Draft settings so the pattern grid shows the names and hours entered on the previous step.
   const draft: Settings = { ...s, shifts };
@@ -45,11 +47,11 @@ export default function Onboarding() {
 
   const heightIn = feet !== null ? feet * 12 + (inches ?? 0) : null;
   const milestones = Array.from(new Set(milestoneText.split(/[,\s]+/).map(Number).filter((n) => n >= 50 && n <= 500))).sort((a, b) => a - b);
-  const profile = { ...s.profile, name, age, heightIn, startWeightLb: weight, milestones };
+  const profile = { ...s.profile, name, age, heightIn, startWeightLb: weight, milestones, goalWeightLb: goal };
 
   async function finish() {
     setBusy(true);
-    const working = works === 'yes';
+    const working = mode === 'schedule' && works === 'yes';
     const finalShifts: Record<ShiftType, ShiftDefinition> = {
       morning: withEatingTimes({ ...shifts.morning, enabled: working, label: shifts.morning.label.trim() || 'Shift 1' }),
       evening: withEatingTimes({ ...shifts.evening, enabled: working && shifts.evening.enabled, label: shifts.evening.label.trim() || 'Shift 2' }),
@@ -65,16 +67,18 @@ export default function Onboarding() {
       onboarded: true,
       safetyAcknowledgedAt: new Date().toISOString(),
       profile,
-      shifts: finalShifts,
+      mode,
+      shifts: mode === 'schedule' ? finalShifts : { ...cur.shifts, off: { ...cur.shifts.off, wake: shifts.off.wake, bed: shifts.off.bed } },
       dayStartHour,
-      pattern: { anchorDate: finalPattern.anchorDate, cycle, preset: finalPattern.preset },
+      pattern: mode === 'schedule' ? { anchorDate: finalPattern.anchorDate, cycle, preset: finalPattern.preset } : cur.pattern,
     }));
     if (weight) await actions.addWeight(today, weight, 'Starting weight');
     // Today's screen generates the first week's plan using the new settings.
   }
 
   // Not working → no pattern step.
-  const lastStep = works === 'yes' ? 3 : 2;
+  // Tracking: welcome, about you, how to use. Schedule adds shifts (+ pattern when working).
+  const lastStep = mode === 'track' ? 2 : works === 'yes' ? 4 : 3;
   const steps = [
     <div key="0">
       <div className="mb-6 flex items-center gap-3">
@@ -105,9 +109,37 @@ export default function Onboarding() {
       <Field label="Current weight" hint="Saved as your first weight entry.">
         <NumberInput value={weight} onChange={setWeight} min={50} max={500} step={0.1} suffix="lb" ariaLabel="Current weight" />
       </Field>
+      <Field label="Goal weight (optional)" hint="Ideally one you've agreed on with your care team. No deadline.">
+        <NumberInput value={goal} onChange={setGoal} min={50} max={500} step={0.5} suffix="lb" placeholder="Not set" ariaLabel="Goal weight" />
+      </Field>
       <Field label="Weight milestones (optional)" hint="Separate with commas, e.g. the steps your care team suggested. No deadlines. Editable later in Settings.">
         <TextInput value={milestoneText} onChange={(e) => setMilestoneText(e.target.value)} inputMode="decimal" placeholder="e.g. 110, 115, 120" aria-label="Weight milestones" />
       </Field>
+    </div>,
+    <div key="mode" className="space-y-4">
+      <h2 className="text-2xl font-bold">How do you want to use FuelUp?</h2>
+      <div role="radiogroup" aria-label="How to use FuelUp" className="space-y-2">
+        {([
+          ['track', 'Just track what I eat', 'Log food in plain words, see calories and how often you eat, and follow your weight toward your goal. Recommended.'],
+          ['schedule', 'Plan around my schedule', 'Planned eating times around your shifts, a weekly meal plan and a grocery list.'],
+        ] as const).map(([v, label, help]) => (
+          <label key={v} className={cx('flex cursor-pointer items-start gap-3 rounded-2xl px-4 py-3 ring-1 transition', mode === v ? 'bg-accent-soft ring-accent' : 'bg-surface ring-line/70')}>
+            <input type="radio" name="mode" checked={mode === v} onChange={() => setMode(v)} className="mt-1 h-5 w-5 accent-[var(--c-accent)]" />
+            <span>
+              <span className="block font-semibold">{label}</span>
+              <span className="block text-sm text-muted">{help}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      {mode === 'track' && (
+        <Card>
+          <div className="mb-1 font-semibold">Your usual day (optional)</div>
+          <p className="mb-3 text-sm text-muted">Used only for gentle “it's been a while” nudges, never during your sleep.</p>
+          <ShiftFields def={shifts.off} onChange={(p) => setShift('off', p)} />
+        </Card>
+      )}
+      <p className="text-sm text-muted">You can switch anytime in Settings. Your daily calorie target stays blank until your doctor or dietitian gives you one — add it under Settings → Targets.</p>
     </div>,
     <div key="2" className="space-y-4">
       <h2 className="text-2xl font-bold">Your shifts</h2>

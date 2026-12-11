@@ -108,10 +108,27 @@ export default function Settings() {
   }
 
   const latest = latestWeight(data.weights);
+  const schedule = settings.mode === 'schedule';
 
   return (
     <div>
       <ScreenHeader title="Settings" onBack={() => goBack('today')} />
+
+      <SectionTitle>How you use FuelUp</SectionTitle>
+      <Card>
+        <Segmented
+          label="App mode"
+          value={settings.mode}
+          onChange={(v) => { void store.updateSettings({ mode: v }); toast(v === 'track' ? 'Switched to just tracking.' : 'Eating schedule turned on.'); }}
+          options={[{ value: 'track', label: 'Just track' }, { value: 'schedule', label: 'Eating schedule' }]}
+        />
+        <p className="mt-2 text-sm text-muted">
+          {schedule
+            ? 'Planned eating times around your shifts, a weekly meal plan and grocery list built from it. Switch back to “Just track” anytime — nothing is lost.'
+            : 'Log what you eat, see calories and how often you eat, and follow your weight toward your goal. Turn on the eating schedule if you want planned eating times and a meal plan.'}
+        </p>
+        {schedule && <Button size="sm" variant="ghost" icon="plan" className="mt-2" onClick={() => navigate('settings/schedule')}>Set up shifts and eating times</Button>}
+      </Card>
 
       <SectionTitle>Profile</SectionTitle>
       <Card className="space-y-4">
@@ -121,6 +138,9 @@ export default function Settings() {
           <Field label="Height"><NumberInput value={p.heightIn} onChange={(v) => setProfile({ heightIn: v })} min={36} max={96} suffix="in" ariaLabel="Height in inches" /></Field>
           <Field label="Start weight"><NumberInput value={p.startWeightLb} onChange={(v) => setProfile({ startWeightLb: v })} min={50} max={500} suffix="lb" ariaLabel="Starting weight" /></Field>
         </div>
+        <Field label="Goal weight (optional, no deadline)" hint="Ideally the goal you and your care team agreed on.">
+          <NumberInput value={p.goalWeightLb ?? null} onChange={(v) => setProfile({ goalWeightLb: v })} min={50} max={500} suffix="lb" placeholder="Not set" ariaLabel="Goal weight" />
+        </Field>
         <div>
           <div className="mb-1 text-[13px] font-medium text-muted">Weight milestones (optional, no deadlines)</div>
           <div className="mb-2 flex flex-wrap gap-1.5">
@@ -164,26 +184,41 @@ export default function Settings() {
         )}
       </Card>
 
-      <SectionTitle>Schedule</SectionTitle>
-      <Card className="!py-1">
+      {schedule && <SectionTitle>Schedule</SectionTitle>}
+      {schedule && <Card className="!py-1">
         <button type="button" className="flex min-h-14 w-full items-center gap-3 text-left" onClick={() => navigate('settings/schedule')}>
           <Icon name="plan" className="text-accent" />
           <span className="flex-1"><span className="block font-medium">Shifts, pattern and eating times</span><span className="block text-sm text-muted">Alternating weekends, day changes, block times</span></span>
           <Icon name="right" size={18} className="text-faint" />
         </button>
-      </Card>
+      </Card>}
 
       <SectionTitle>Reminders</SectionTitle>
       <Card>
-        <Toggle checked={settings.reminders.enabled} onChange={toggleReminders} label="Remind me at eating times" description="Gentle nudges at each block while FuelUp is open." />
-        <Field label="Remind me">
+        <Toggle checked={settings.reminders.enabled} onChange={toggleReminders} label={schedule ? 'Remind me at eating times' : 'Remind me when I go a while without eating'} description={schedule ? 'Gentle nudges at each block while FuelUp is open.' : 'A gentle nudge while FuelUp is open, during your waking hours.'} />
+        {!schedule && (
+          <div className="space-y-3">
+            <Field label="Nudge me after">
+              <select value={settings.reminders.gapHours} onChange={(e) => store.updateSettings((s) => ({ ...s, reminders: { ...s.reminders, gapHours: Number(e.target.value) } }))} className={inputClass} aria-label="Nudge me after">
+                <option value={0}>Never (no nudges)</option>
+                {[2, 2.5, 3, 4, 5].map((h) => <option key={h} value={h}>{h} hours without eating</option>)}
+              </select>
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="I usually wake up"><input type="time" value={settings.shifts.off.wake ?? ''} onChange={(e) => e.target.value && store.updateSettings((s) => ({ ...s, shifts: { ...s.shifts, off: { ...s.shifts.off, wake: e.target.value } } }))} className={inputClass} aria-label="Usual wake time" /></Field>
+              <Field label="I usually go to bed"><input type="time" value={settings.shifts.off.bed ?? ''} onChange={(e) => e.target.value && store.updateSettings((s) => ({ ...s, shifts: { ...s.shifts, off: { ...s.shifts.off, bed: e.target.value } } }))} className={inputClass} aria-label="Usual bedtime" /></Field>
+            </div>
+            <p className="text-xs text-faint">The “it's been a while” card on Today also follows these settings, even with notifications off.</p>
+          </div>
+        )}
+        {schedule && <Field label="Remind me">
           <select value={settings.reminders.leadMinutes} onChange={(e) => store.updateSettings((s) => ({ ...s, reminders: { ...s.reminders, leadMinutes: Number(e.target.value) } }))} className={inputClass}>
             <option value={0}>At the block time</option>
             <option value={5}>5 minutes before</option>
             <option value={10}>10 minutes before</option>
             <option value={15}>15 minutes before</option>
           </select>
-        </Field>
+        </Field>}
         <div className="mt-3 rounded-xl bg-raised px-3 py-3 text-sm">
           <div className="mb-1 flex flex-wrap items-center gap-2 font-semibold">
             Notifications on this device:
@@ -194,7 +229,7 @@ export default function Settings() {
           <ul className="list-disc space-y-1 pl-5 text-muted">
             <li>Without a server, web apps can only send reminders <strong>while the app is open</strong> (or briefly in the background). FuelUp also shows an in-app banner.</li>
             {support.ios && !support.standalone && <li><strong>iPhone:</strong> notifications only work after adding FuelUp to your Home Screen (Share → Add to Home Screen) on iOS 16.4 or later.</li>}
-            {support.ios && <li>For reminders that arrive even when FuelUp is closed, use the <strong>calendar export</strong> below — the Calendar app handles the alerts.</li>}
+            {support.ios && schedule && <li>For reminders that arrive even when FuelUp is closed, use the <strong>calendar export</strong> below — the Calendar app handles the alerts.</li>}
             {support.permission === 'denied' && <li>Notifications are blocked. Turn them on in your device or browser settings for this site.</li>}
           </ul>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -202,14 +237,14 @@ export default function Settings() {
             {support.permission === 'granted' && <Button size="sm" onClick={async () => { const ok = await showNotification('FuelUp', 'Reminders are working.', 'test'); toast(ok ? 'Test notification sent.' : 'Could not show a notification.'); }}>Send a test</Button>}
           </div>
         </div>
-        <div className="mt-4">
+        {schedule && <div className="mt-4">
           <div className="mb-1 font-semibold">Add eating times to your calendar</div>
           <p className="mb-2 text-sm text-muted">Creates one event per eating block with an alert, including planned meals{settings.movement.includeInCalendar ? ', plus movement routines' : ''}. Re-export after your schedule changes.</p>
           <div className="flex flex-wrap items-center gap-2">
             <div className="w-56"><Segmented size="sm" label="Days to export" value={icsDays} onChange={setIcsDays} options={[{ value: '14', label: '2 weeks' }, { value: '28', label: '4 weeks' }]} /></div>
             <Button icon="download" onClick={exportCalendar}>Export calendar (.ics)</Button>
           </div>
-        </div>
+        </div>}
       </Card>
 
       <SectionTitle>Appearance</SectionTitle>

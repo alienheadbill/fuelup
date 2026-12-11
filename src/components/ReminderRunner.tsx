@@ -2,7 +2,8 @@ import { useEffect } from 'react';
 import { useStore } from '../state/store';
 import { useToday } from '../state/hooks';
 import { enabledBlocks, resolveDay } from '../lib/schedule';
-import { dayMinutes, minutesIntoDay } from '../lib/dates';
+import { dayMinutes, minutesIntoDay, parseTime } from '../lib/dates';
+import { formatDuration, lastAteAt } from '../lib/stats';
 import { markFired, showNotification, wasFired } from '../lib/reminders';
 import { planId } from '../lib/generator';
 import { useToast } from './ui';
@@ -21,6 +22,26 @@ export function ReminderRunner() {
 
   useEffect(() => {
     if (!settings.reminders.enabled) return;
+    if (settings.mode !== 'schedule') {
+      // Tracking mode: one gentle nudge after a long gap, during waking hours only.
+      const gap = settings.reminders.gapHours;
+      if (!gap) return;
+      const last = lastAteAt(data.logs);
+      const wake = parseTime(settings.shifts.off.wake ?? '08:00');
+      const bed = parseTime(settings.shifts.off.bed ?? '22:00');
+      const nowMin = now.getHours() * 60 + now.getMinutes();
+      const awake = bed > wake ? nowMin >= wake + 60 && nowMin < bed - 30 : nowMin >= wake + 60 || nowMin < bed - 30;
+      const since = last ? (now.getTime() - last.getTime()) / 60_000 : Infinity;
+      if (!awake || since < gap * 60) return;
+      const id = `${today}|gap-${last ? last.toISOString() : 'none'}`;
+      if (wasFired(id)) return;
+      markFired(id);
+      const body = last ? `It's been ${formatDuration(since)} since you last ate. Something small counts.` : 'Nothing logged yet today. A drink or a snack counts.';
+      void showNotification('FuelUp', body, id).then((shown) => {
+        if (!shown || document.visibilityState === 'visible') toast(body);
+      });
+      return;
+    }
     const day = resolveDay(settings, today, overrideMap[today]);
     const mins = minutesIntoDay(now, today);
     for (const b of enabledBlocks(day)) {

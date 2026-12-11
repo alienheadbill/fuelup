@@ -167,13 +167,15 @@ export function QuickAddSheet({ open, onClose, date, blocks, defaultBlock, onPic
         ) : undefined
       }
     >
-      <Field label="Eating block">
-        <select value={block} onChange={(e) => setBlock(e.target.value as BlockId | '')} className={inputClass}>
-          {blocks.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
-          <option value="">Extra (no block)</option>
-        </select>
-      </Field>
-      <div className="my-3">
+      {blocks.length > 0 && (
+        <Field label="Eating block">
+          <select value={block} onChange={(e) => setBlock(e.target.value as BlockId | '')} className={inputClass}>
+            {blocks.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
+            <option value="">Extra (no block)</option>
+          </select>
+        </Field>
+      )}
+      <div className={blocks.length > 0 ? 'my-3' : 'mb-3'}>
         <Segmented label="How to add" value={mode} onChange={setMode} options={[{ value: 'describe', label: 'Describe it' }, { value: 'recipes', label: 'Recipes & recent' }]} />
       </div>
 

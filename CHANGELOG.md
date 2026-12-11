@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0 — 2026-12-11
+Simpler by default: just track what you eat.
+- New default "Just track" mode: Today shows calories (and the target if set), how many times you've eaten, time since you last ate, a big "Log food" button, today's food by time, weight and goal progress. No shifts, eating blocks or meal plan.
+- Goal weight (optional, no deadline) with a progress bar from your starting weight and your recent weekly trend.
+- "How often" tracking: items within 30 minutes count as one time eating; Progress shows times per day and the longest gap between eating.
+- Optional nudge after a set number of hours without eating, only during your waking hours (on Today, and as a reminder while the app is open).
+- New History tab: every logged day, newest first; edit any entry (name, calories, protein, day, time) and add food to past days.
+- New More tab: recipes, grocery list, movement routines, check-in, settings.
+- The eating schedule, meal plan and shift setup still exist as an option (Settings → How you use FuelUp → Eating schedule). Setup asks which you prefer; existing data is kept.
+- Sheet footers keep a minimum bottom padding so buttons are never flush with the screen edge.
+
 ## 0.4.0 — 2026-12-11
 Log anything you ate, in plain words.
 - "Describe it" logging: type e.g. "2 slices of pepperoni pizza and a large coke"; FuelUp splits it into items, reads amounts ("half a", "2 cups", "8 oz", "a couple"), sizes ("large") and units, and estimates calories, protein, carbs and fat for each.

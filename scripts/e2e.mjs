@@ -21,7 +21,7 @@ async function step(name, fn) {
   } catch (e) {
     failures++;
     if (SHOTS && currentPage) await currentPage.screenshot({ path: `${SHOTS}/fail-${failures}.png` }).catch(() => {});
-    results.push(`  ✗ ${name}\n      ${String(e.message ?? e).split('\n').slice(0, 14).join('\n      ')}`);
+    results.push(`  ✗ ${name}\n      ${String(e.message ?? e).split('\n').slice(0, 30).join('\n      ')}`);
   }
 }
 function assert(cond, msg) {
@@ -74,6 +74,9 @@ try {
     await page.getByLabel('Height inches').fill('6');
     await page.getByLabel('Current weight').fill('120');
     await page.getByLabel('Weight milestones').fill('125, 130, 135');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    // Mode step: this user plans around their shifts.
+    await page.getByRole('radio', { name: /Plan around my schedule/ }).check();
     await page.getByRole('button', { name: 'Continue' }).click();
     // Shifts step: keep the default first shift (6 AM–2 PM), no second shift.
     await page.getByText('Your shifts').waitFor();
@@ -357,7 +360,6 @@ try {
     await page.getByRole('checkbox').check();
     await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByRole('button', { name: 'Continue' }).click();
-    await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByRole('button', { name: 'Start using FuelUp' }).click();
     await goto('#/settings');
     await page.getByTestId('import-input').setInputFiles(backupPath);
@@ -413,6 +415,77 @@ try {
     await shot(page, '11-desktop-plan');
   });
 
+  await step('another user: just tracking (the default)', async () => {
+    const ctx3 = await browser.newContext({ ...devices['iPhone 13'], reducedMotion: 'reduce' });
+    const p3 = await ctx3.newPage();
+    p3.setDefaultTimeout(6000);
+    currentPage = p3;
+    p3.on('pageerror', (e) => errors.push('[user3] ' + String(e)));
+    await p3.clock.install({ time: new Date('2026-12-11T12:00:00') });
+    await p3.goto(URL);
+    await p3.getByRole('checkbox').check();
+    await p3.getByRole('button', { name: 'Continue' }).click();
+    await p3.getByLabel('Current weight').fill('120');
+    await p3.getByLabel('Goal weight').fill('135');
+    await p3.getByRole('button', { name: 'Continue' }).click();
+    await p3.getByText('How do you want to use FuelUp?').waitFor();
+    assert(await p3.getByRole('radio', { name: /Just track what I eat/ }).isChecked(), 'tracking is the default');
+    await p3.getByRole('button', { name: 'Start using FuelUp' }).click();
+    // Tracking Today: no schedule, big log button, goal progress.
+    await p3.getByText("What you've eaten today").waitFor();
+    assert((await p3.getByText("Today's schedule").count()) === 0, 'no schedule in tracking mode');
+    await p3.getByText('Nothing logged yet today').first().waitFor();
+    await p3.getByText('15.0 lb to go').waitFor();
+    await p3.getByRole('navigation').last().getByText('History').waitFor();
+    await shot(p3, '16-track-today-empty');
+    // Log in plain words
+    await p3.getByRole('button', { name: 'Log food' }).click();
+    assert((await p3.getByText('Eating block').count()) === 0, 'no block picker in tracking mode');
+    await p3.getByLabel('What did you have?').fill('a turkey sandwich and chocolate milk');
+    await p3.getByText('Turkey sandwich', { exact: true }).waitFor();
+    // After typing, Chromium's phone emulation offsets the visual viewport (like an on-screen
+    // keyboard) and mis-aims pointer clicks by that offset; activate the button directly.
+    await p3.getByRole('button', { name: /^Log 2 items/ }).dispatchEvent('click');
+    await p3.waitForTimeout(250);
+    const kcal3 = async () => Number((await p3.getByTestId('kcal-today').innerText()).replace(/,/g, ''));
+    assert((await kcal3()) === 558, `350 + 208, got ${await kcal3()}`);
+    await p3.getByText(/eaten 1 time/).waitFor();
+    await p3.getByText(/Last ate just now/).waitFor();
+    // Four hours later: gentle nudge
+    await p3.clock.runFor(4 * 60 * 60 * 1000);
+    await p3.getByText(/It's been 4 hr since you last ate/).waitFor();
+    await shot(p3, '17-track-today-nudge');
+    // Edit an entry
+    await p3.getByRole('button', { name: /^Edit Turkey sandwich/ }).click();
+    await p3.getByLabel('Calories').fill('400');
+    await p3.getByRole('button', { name: 'Save' }).click();
+    await p3.waitForTimeout(200);
+    assert((await kcal3()) === 608, `after edit ${await kcal3()}`);
+    // History
+    await p3.getByRole('navigation').last().getByText('History').click();
+    await p3.getByText(/Ate 1 time/).waitFor();
+    await p3.getByRole('button', { name: 'Add food to this day' }).waitFor();
+    await shot(p3, '18-history');
+    // Progress shows how often, not eating blocks
+    await p3.getByRole('navigation').last().getByText('Progress').click();
+    await p3.getByText('How often you eat').waitFor();
+    assert((await p3.getByText(/Eating blocks/).count()) === 0, 'no block grid in tracking mode');
+    await p3.getByText('135 lb').first().waitFor();
+    // More → Settings: switch to schedule mode and back
+    await p3.getByRole('navigation').last().getByText('More').click();
+    await p3.getByText('Grocery list').waitFor();
+    await p3.getByRole('button', { name: /^Settings Targets/ }).click();
+    await p3.getByRole('radio', { name: 'Eating schedule' }).click();
+    await p3.evaluate(() => (location.hash = '#/today'));
+    await p3.getByText("Today's schedule").waitFor();
+    await p3.evaluate(() => (location.hash = '#/settings'));
+    await p3.getByRole('radio', { name: 'Just track' }).click();
+    await p3.evaluate(() => (location.hash = '#/today'));
+    await p3.getByText("What you've eaten today").waitFor();
+    currentPage = page;
+    await ctx3.close();
+  });
+
   await step('another user: night shift, same days every week', async () => {
     const ctx2 = await browser.newContext({ ...devices['iPhone 13'], reducedMotion: 'reduce' });
     const p2 = await ctx2.newPage();
@@ -423,6 +496,8 @@ try {
     await p2.goto(URL);
     await p2.getByRole('checkbox').check();
     await p2.getByRole('button', { name: 'Continue' }).click();
+    await p2.getByRole('button', { name: 'Continue' }).click();
+    await p2.getByRole('radio', { name: /Plan around my schedule/ }).check();
     await p2.getByRole('button', { name: 'Continue' }).click();
     await p2.getByLabel('First shift name').fill('Night shift');
     await p2.getByLabel('Starts').fill('22:00');

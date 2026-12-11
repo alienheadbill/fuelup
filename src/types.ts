@@ -82,12 +82,19 @@ export interface Profile {
   heightIn: number | null;
   startWeightLb: number | null;
   milestones: number[];
+  /** Optional goal weight (no deadline). */
+  goalWeightLb?: number | null;
 }
 
 export interface ReminderSettings {
   enabled: boolean;
   leadMinutes: number;
+  /** Tracking mode: nudge after this many hours without eating (0 = off). */
+  gapHours: number;
 }
+
+/** 'track' = just log food and weight (default); 'schedule' = eating blocks, meal plan and shifts. */
+export type AppMode = 'track' | 'schedule';
 
 export interface PlannerSettings {
   maxPrepMinutes: number | null;
@@ -117,6 +124,7 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark';
   reminders: ReminderSettings;
   planner: PlannerSettings;
+  mode: AppMode;
   movement: MovementSettings;
 }
 

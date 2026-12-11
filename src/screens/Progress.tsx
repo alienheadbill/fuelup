@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useStore } from '../state/store';
 import { navigate, useToday } from '../state/hooks';
 import { addDays, formatDate, rangeDays, startOfWeek, weekdayName } from '../lib/dates';
-import { appetiteInsights, average, blockAverages, dailySeries, journalAverages, latestWeight, logsByDate, MIN_DAYS_FOR_INSIGHTS, monthlySummaries, weeklySummaries, weekStartsBack, weightTrendPerWeek } from '../lib/stats';
+import { appetiteInsights, average, formatDuration, frequencySeries, blockAverages, dailySeries, journalAverages, latestWeight, logsByDate, MIN_DAYS_FOR_INSIGHTS, monthlySummaries, weeklySummaries, weekStartsBack, weightTrendPerWeek } from '../lib/stats';
 import { enabledBlocks, resolveDay } from '../lib/schedule';
 import { blockLabel, BLOCK_ORDER } from '../data/defaults';
 import { formatKcal } from '../lib/nutrition';
@@ -49,6 +49,12 @@ export default function Progress() {
   const avgBlocks = average(withFood.filter((_, i) => gridDays[i] <= today));
 
   const milestones = [...settings.profile.milestones].sort((a, b) => a - b);
+  const goal = settings.profile.goalWeightLb ?? null;
+  const targets = Array.from(new Set([...milestones, ...(goal ? [goal] : [])])).sort((a, b) => a - b);
+  const freq = frequencySeries(data.logs, start, days);
+  const freqLogged = freq.filter((f) => f.times > 0);
+  const avgTimes = average(freqLogged.map((f) => f.times));
+  const avgGap = average(freqLogged.map((f) => f.longestGap).filter((g): g is number => g !== null));
   const firstReached = (m: number) => weights.find((w) => w.weightLb >= m)?.date;
 
   return (
@@ -79,24 +85,29 @@ export default function Progress() {
         </div>
         {inRange.length >= 2 ? (
           <div className="mt-2">
-            <LineChart points={inRange} unit="lb" refs={milestones.map((m) => ({ value: m, label: `${m} lb` }))} label={`Weight over the last ${days} days`} />
+            <LineChart points={inRange} unit="lb" refs={[...milestones.filter((m) => m !== goal).map((m) => ({ value: m, label: `${m} lb` })), ...(goal ? [{ value: goal, label: `goal ${goal} lb` }] : [])]} label={`Weight over the last ${days} days`} />
           </div>
         ) : (
           <p className="mt-3 text-sm text-muted">Log your weight a couple of times to see a trend line. Once or twice a week is plenty.</p>
         )}
       </Card>
 
-      <SectionTitle>Milestones</SectionTitle>
+      <SectionTitle>{goal ? 'Goal and milestones' : 'Milestones'}</SectionTitle>
       <Card className="!py-1">
+        {targets.length === 0 && (
+          <button type="button" className="block min-h-12 w-full py-3 text-left text-sm text-muted underline-offset-2 hover:underline" onClick={() => navigate('settings')}>
+            No goal weight set yet. Add one (and optional milestones) in Settings.
+          </button>
+        )}
         <ul className="divide-y divide-line/60">
-          {milestones.map((m) => {
+          {targets.map((m) => {
             const when = firstReached(m);
             return (
               <li key={m} className="flex min-h-12 items-center gap-3">
                 <span className={cx('flex h-8 w-8 items-center justify-center rounded-full', when ? 'bg-accent text-on-accent' : 'bg-raised text-faint')}>
                   <Icon name={when ? 'check' : 'flag'} size={16} />
                 </span>
-                <span className="flex-1 font-medium">{m} lb</span>
+                <span className="flex-1 font-medium">{m} lb{m === goal ? <span className="ml-1 text-sm font-normal text-accent-ink">· goal</span> : null}</span>
                 <span className="text-sm text-muted">{when ? `Reached ${formatDate(when, { year: true })}` : latest && latest.weightLb < m ? `${(m - latest.weightLb).toFixed(1)} lb away` : 'Ahead'}</span>
               </li>
             );
@@ -119,7 +130,9 @@ export default function Progress() {
         <p className="text-xs text-faint">Estimated values. Averages only count days with something logged.</p>
       </Card>
 
-      {/* Consistency */}
+      {/* How often (tracking mode) or eating-block consistency (schedule mode) */}
+      {settings.mode === 'schedule' ? (
+        <>
       <SectionTitle>Eating blocks · last 14 days</SectionTitle>
       <Card>
         <div className="mb-3 text-sm text-muted">
@@ -184,6 +197,23 @@ export default function Progress() {
         <p className="mt-2 text-xs text-faint">Blank squares are simply days without an entry — no streaks to keep.</p>
       </Card>
 
+        </>
+      ) : (
+        <>
+          <SectionTitle>How often you eat</SectionTitle>
+          <Card>
+            <div className="grid grid-cols-3 gap-2">
+              <Stat label="Times / day" value={avgTimes !== null ? avgTimes.toFixed(1) : '—'} />
+              <Stat label="Longest gap" value={avgGap !== null ? formatDuration(avgGap) : '—'} />
+              <Stat label="Days logged" value={`${freqLogged.length} of ${days}`} />
+            </div>
+            <div className="mt-3">
+              <BarChart points={freq.map((f) => ({ date: f.date, value: f.times }))} unit="times" label={`Times eaten per day over the last ${days} days`} />
+            </div>
+            <p className="text-xs text-faint">Items logged within 30 minutes count as one time eating. “Longest gap” is the average of each day's longest stretch between eating. No streaks to keep.</p>
+          </Card>
+        </>
+      )}
       {/* Appetite */}
       <SectionTitle action={<Button size="sm" variant="ghost" onClick={() => navigate(`journal/${today}`)}>Check in</Button>}>Appetite patterns</SectionTitle>
       <Card>

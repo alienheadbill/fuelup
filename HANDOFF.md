@@ -1,6 +1,6 @@
 # Handoff — current state (2026-12-11)
 
-**Status:** v0.4.0. Phases 1–8 complete, plus generic schedules and plain-language food logging. All 94 unit tests and all 30 e2e steps pass (iPhone 13 viewport, light + dark, desktop layout, offline, reload persistence, backup round-trip, date rollover).
+**Status:** v0.5.0. Tracking mode is the default; the schedule/meal plan is optional. All 100 unit tests and all 31 e2e steps pass (iPhone 13 viewport, light + dark, desktop layout, offline, reload persistence, backup round-trip, date rollover).
 
 ## Verified
 - Unit (Vitest): dates/DST, shift pattern & overrides, block timing, recipe integrity (79 recipes, plausible nutrition, no seeded dislikes), portion math, generator (determinism, locks, exclusions incl. allergies, work-friendly blocks, prep filter, leftovers), grocery (batches, consolidation, pantry), backup validation, stats/correlations, ICS.
@@ -24,6 +24,11 @@
 - Food list: src/data/foodDb.ts (~210 entries, per default unit, with unit and size factors). Parser: src/lib/foodParser.ts (split → amount → match → resolve), fully tested in tests/foodParser.test.ts.
 - Online search: src/lib/onlineFoods.ts → search.openfoodfacts.org (CORS allows the Pages origin). Only on user tap.
 - "My foods" are derived from past logs (foodId mine:/off:), no separate store.
+
+## Modes
+- `settings.mode`: 'track' (default; TrackToday, History, frequency stats, gap nudges) or 'schedule' (Today with blocks, Planner, Schedule). Settings v2 migration moves older saves to 'track' once; switching is lossless.
+- Frequency helpers in src/lib/stats.ts (eatingOccasions, frequencySeries, goalProgress).
+- E2E note: after typing in a sheet, Chromium phone emulation offsets the visual viewport and mis-aims pointer clicks; the e2e uses dispatchEvent('click') for that one button.
 
 ## Known issues / limitations
 - Food estimates assume typical portions; mixed homemade dishes may need manual adjustment.

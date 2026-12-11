@@ -146,7 +146,7 @@ export function Sheet({ open, onClose, title, children, footer, wide }: { open: 
           <IconButton icon="x" label="Close" onClick={onClose} className="-mr-2 mt-1" />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 py-4">{children}</div>
-        {footer && <div className="pb-safe border-t border-line/70 px-5 py-3">{footer}</div>}
+        {footer && <div className="border-t border-line/70 px-5 pt-3" style={{ paddingBottom: "max(env(safe-area-inset-bottom), 0.75rem)" }}>{footer}</div>}
         {!footer && <div className="pb-safe" />}
       </div>
     </div>

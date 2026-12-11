@@ -16,14 +16,27 @@ const SettingsScreen = lazy(() => import('./screens/Settings'));
 const Schedule = lazy(() => import('./screens/Schedule'));
 const Journal = lazy(() => import('./screens/Journal'));
 const Move = lazy(() => import('./screens/Move'));
+const History = lazy(() => import('./screens/History'));
+const More = lazy(() => import('./screens/More'));
+const TrackToday = lazy(() => import('./screens/TrackToday'));
 
-const TABS: { id: string; label: string; icon: IconName }[] = [
+type Tab = { id: string; label: string; icon: IconName };
+const TRACK_TABS: Tab[] = [
+  { id: 'today', label: 'Today', icon: 'today' },
+  { id: 'history', label: 'History', icon: 'journal' },
+  { id: 'progress', label: 'Progress', icon: 'chart' },
+  { id: 'library', label: 'Recipes', icon: 'book' },
+  { id: 'more', label: 'More', icon: 'dots' },
+];
+const SCHEDULE_TABS: Tab[] = [
   { id: 'today', label: 'Today', icon: 'today' },
   { id: 'plan', label: 'Plan', icon: 'plan' },
   { id: 'library', label: 'Recipes', icon: 'book' },
   { id: 'progress', label: 'Progress', icon: 'chart' },
-  { id: 'grocery', label: 'Grocery', icon: 'cart' },
+  { id: 'more', label: 'More', icon: 'dots' },
 ];
+/** Screens reached from "More" highlight the More tab. */
+const UNDER_MORE = new Set(['grocery', 'move', 'settings', 'more', 'history']);
 
 export default function App() {
   const { ready, settings } = useStore();
@@ -47,12 +60,21 @@ export default function App() {
   if (!settings.onboarded) return <Onboarding />;
 
   const [section = 'today', ...rest] = route;
-  const activeTab = section === 'journal' ? 'progress' : section === 'move' ? 'today' : section === 'settings' ? '' : section;
+  const track = settings.mode !== 'schedule';
+  const TABS = track ? TRACK_TABS : SCHEDULE_TABS;
+  const inTabs = TABS.some((t) => t.id === section);
+  const activeTab = section === 'journal' ? 'progress' : inTabs ? section : UNDER_MORE.has(section) || section === 'plan' ? 'more' : 'today';
 
   let screen;
   switch (section) {
     case 'plan':
       screen = <Planner />;
+      break;
+    case 'history':
+      screen = <History />;
+      break;
+    case 'more':
+      screen = <More />;
       break;
     case 'library':
       screen = <Library sub={rest} />;
@@ -73,7 +95,7 @@ export default function App() {
       screen = rest[0] === 'schedule' ? <Schedule focusDate={rest[1]} /> : <SettingsScreen />;
       break;
     default:
-      screen = <Today />;
+      screen = track ? <TrackToday /> : <Today />;
   }
 
   return (
@@ -87,10 +109,12 @@ export default function App() {
           <Logo />
           <span className="font-display text-xl font-bold tracking-tight">FuelUp</span>
         </div>
-        {TABS.map((t) => (
-          <NavLink key={t.id} tab={t} active={activeTab === t.id} wide />
+        {TABS.filter((t) => t.id !== 'more').map((t) => (
+          <NavLink key={t.id} tab={t} active={section === t.id || (t.id === 'today' && !section)} wide />
         ))}
         <NavLink tab={{ id: 'move', label: 'Move', icon: 'leaf' }} active={section === 'move'} wide />
+        <NavLink tab={{ id: 'grocery', label: 'Grocery', icon: 'cart' }} active={section === 'grocery'} wide />
+        {!track && <NavLink tab={{ id: 'history', label: 'History', icon: 'journal' }} active={section === 'history'} wide />}
         <div className="flex-1" />
         <NavLink tab={{ id: 'settings', label: 'Settings', icon: 'sliders' }} active={section === 'settings'} wide />
       </nav>

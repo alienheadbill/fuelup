@@ -62,7 +62,7 @@ export function useActions() {
         id: uid('log'),
         date: input.date,
         blockId: input.blockId,
-        loggedAt: new Date().toISOString(),
+        loggedAt: loggedAtFor(input.date, store.settings.dayStartHour),
         recipeId: input.recipeId,
         name: input.name,
         servings: input.servings,
@@ -176,6 +176,15 @@ export function useActions() {
 
     return { logFood, saveLeftover, setLeftoverStatus, deleteLog, setPlan, clearPlan, generate, addWeight, saveJournal, todayKey, availableLeftovers, restoreLog: (l: LogEntry) => put('logs', l) };
   }, [store]);
+}
+
+/** Now, or — when logging to another day — that day at the current clock time. */
+export function loggedAtFor(date: DateKey, dayStartHour: number, now = new Date()): string {
+  if (foodDayKey(now, dayStartHour) === date) return now.toISOString();
+  const d = new Date(`${date}T00:00:00`);
+  d.setHours(now.getHours(), now.getMinutes(), 0, 0);
+  if (now.getHours() < dayStartHour) d.setDate(d.getDate() + 1);
+  return d.toISOString();
 }
 
 export function emptyJournal(date: DateKey): JournalEntry {

@@ -240,3 +240,72 @@ export function weekStartsBack(today: DateKey, startOfWeekFn: (d: DateKey) => Da
   const first = startOfWeekFn(today);
   return Array.from({ length: count }, (_, i) => addDays(first, -7 * i));
 }
+
+// ───── How often (tracking mode) ─────
+
+export interface Occasion {
+  start: Date;
+  logs: LogEntry[];
+  calories: number;
+}
+
+/** Items logged within `windowMin` of each other count as one time eating. */
+export function eatingOccasions(logs: LogEntry[], windowMin = 30): Occasion[] {
+  const sorted = [...logs].sort((a, b) => a.loggedAt.localeCompare(b.loggedAt));
+  const out: Occasion[] = [];
+  let lastTime = -Infinity;
+  for (const l of sorted) {
+    const t = new Date(l.loggedAt).getTime();
+    if (!out.length || t - lastTime > windowMin * 60_000) out.push({ start: new Date(t), logs: [], calories: 0 });
+    const o = out[out.length - 1];
+    o.logs.push(l);
+    o.calories += l.nutrition.calories;
+    lastTime = t;
+  }
+  return out;
+}
+
+export function lastAteAt(logs: LogEntry[]): Date | null {
+  let best: string | null = null;
+  for (const l of logs) if (!best || l.loggedAt > best) best = l.loggedAt;
+  return best ? new Date(best) : null;
+}
+
+/** Longest gap between eating occasions within the list, in minutes (null if fewer than 2). */
+export function longestGapMinutes(occasions: Occasion[]): number | null {
+  if (occasions.length < 2) return null;
+  let best = 0;
+  for (let i = 1; i < occasions.length; i++) best = Math.max(best, (occasions[i].start.getTime() - occasions[i - 1].start.getTime()) / 60_000);
+  return Math.round(best);
+}
+
+export interface FrequencyDay {
+  date: DateKey;
+  times: number;
+  calories: number;
+  longestGap: number | null;
+}
+
+export function frequencySeries(logs: LogEntry[], start: DateKey, days: number): FrequencyDay[] {
+  const by = logsByDate(logs);
+  return rangeDays(start, days).map((date) => {
+    const list = by.get(date) ?? [];
+    const occ = eatingOccasions(list);
+    return { date, times: occ.length, calories: Math.round(dayTotals(list).calories), longestGap: longestGapMinutes(occ) };
+  });
+}
+
+/** "2 hr 15 min", "45 min". */
+export function formatDuration(min: number): string {
+  const m = Math.max(0, Math.round(min));
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return r ? `${h} hr ${r} min` : `${h} hr`;
+}
+
+/** Progress from start weight toward the goal weight (0..1), or null when not set. */
+export function goalProgress(start: number | null, current: number | null, goal: number | null | undefined): number | null {
+  if (start === null || current === null || !goal || goal === start) return null;
+  return Math.min(1, Math.max(0, (current - start) / (goal - start)));
+}

@@ -1,7 +1,8 @@
 import type { BlockId, BlockTemplate, PatternPreset, Settings, ShiftDefinition, ShiftType, SlotKind } from '../types';
 import { addDays, minutesToTime, parseTime, startOfWeek } from '../lib/dates';
 
-export const SCHEMA_VERSION = 1;
+// v2: added tracking mode (default) and goal weight.
+export const SCHEMA_VERSION = 2;
 
 export const BLOCK_ORDER: BlockId[] = ['breakfast', 'am_snack', 'lunch', 'pm_snack', 'dinner', 'evening_snack'];
 
@@ -171,6 +172,7 @@ export function defaultSettings(today: string): Settings {
       heightIn: null,
       startWeightLb: null,
       milestones: [],
+      goalWeightLb: null,
     },
     calorieTarget: null,
     proteinTarget: null,
@@ -180,7 +182,8 @@ export function defaultSettings(today: string): Settings {
     pattern: { anchorDate: anchorFor(today, 0), cycle: defaultCycle('morning'), preset: 'weekends' },
     dayStartHour: 3,
     theme: 'system',
-    reminders: { enabled: false, leadMinutes: 0 },
+    reminders: { enabled: false, leadMinutes: 0, gapHours: 3 },
+    mode: 'track',
     planner: { maxPrepMinutes: null, workBlocksUseWorkMeals: true, chainLeftovers: true, preferPantry: true },
     movement: { enabled: true, includeInCalendar: false, suggestStrength: false, wakeLeadMinutes: 15 },
   };
