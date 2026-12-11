@@ -4,3 +4,4 @@ dev-dist
 *.local
 test-results
 .DS_Store
+*.tsbuildinfo
