@@ -6,6 +6,7 @@ A calm, personal food tracker for **medically supervised** weight gain and resto
 - Suggests foods you already like, from 79 recipes built around your preferences.
 - Log what you ate in plain words ("a turkey sandwich and chocolate milk") and get an instant estimate, from a built-in list of everyday foods or an optional online search. A few bites counts, and there's a low-appetite mode with easier options.
 - Short, gentle movement routines for morning stiffness, long shifts on your feet, and staying alert — not calorie burning.
+- Scan a package's barcode or Nutrition Facts label with the camera, or log restaurant meals from built-in menus of 18 popular chains.
 - Works offline, installs to the iPhone Home Screen, and keeps all data on your device. No account needed.
 
 > **Medical safety.** FuelUp organizes meals; it isn't medical care. At a low BMI, increasing intake should be supervised because of the risk of refeeding syndrome. The calorie target stays blank until you enter one from your care team, and the app never raises it on its own.
@@ -50,4 +51,4 @@ See ARCHITECTURE.md for structure and decisions, ROADMAP.md for status, and HAND
 The app uses relative paths and hash routing, so it works from any sub-path. A public Pages site is visible to anyone with the link, but it contains only the app: personal data stays on each device.
 
 ## Privacy
-No accounts, analytics, ads or network calls with your data. The one optional exception: tapping "Search online" when logging a food sends only the words you typed to Open Food Facts, a free public food database. The architecture leaves room for optional, opt-in cloud sync and AI features later.
+No accounts, analytics, ads or network calls with your data. Two optional exceptions, both to Open Food Facts (a free public food database): tapping "Search online" sends only the words you typed, and scanning a package sends only the barcode number. Photos are processed on the phone and never uploaded. The architecture leaves room for optional, opt-in cloud sync and AI features later.

@@ -5,3 +5,4 @@ dev-dist
 test-results
 .DS_Store
 *.tsbuildinfo
+public/ocr

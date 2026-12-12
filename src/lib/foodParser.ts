@@ -1,5 +1,6 @@
 import type { Nutrition } from '../types';
 import type { FoodEntry } from '../data/foodDb';
+import { CHAINS, type Chain } from '../data/restaurants';
 import { roundN, scaleN } from './nutrition';
 
 // Turns free text like "2 slices of pepperoni pizza and a large coke" into estimated items.
@@ -32,8 +33,9 @@ const NUMBER_WORDS: Record<string, number> = {
 const SIZE_WORDS: Record<string, string> = {
   mini: 'mini', small: 'small', little: 'small', kids: 'small', medium: 'medium', regular: 'medium', normal: 'medium',
   large: 'large', big: 'large', jumbo: 'large', huge: 'large', 'extra large': 'large', xl: 'large', family: 'family',
+  tall: 'tall', grande: 'grande', venti: 'venti',
 };
-const GENERIC_SIZE: Record<string, number> = { mini: 0.4, small: 0.75, medium: 1, large: 1.35, family: 3 };
+const GENERIC_SIZE: Record<string, number> = { mini: 0.4, small: 0.75, medium: 1, large: 1.35, family: 3, tall: 0.75, grande: 1, venti: 1.25 };
 
 const WEIGHT_UNITS: Record<string, number> = { oz: 28.35, ounce: 28.35, g: 1, gram: 1, lb: 453.6, pound: 453.6 };
 
@@ -93,6 +95,8 @@ function parseNumber(tok: string): number | null {
 interface Amount {
   qty: number | null;
   size: string | null;
+  /** The size word as typed ("big"), in case it is really part of a name ("big mac"). */
+  sizeWord?: string;
   unit: string | null;
   rest: string;
 }
@@ -102,6 +106,7 @@ export function parseAmount(phrase: string): Amount {
   let toks = phrase.split(' ').filter(Boolean);
   let qty: number | null = null;
   let size: string | null = null;
+  let sizeWord: string | undefined;
   let unit: string | null = null;
 
   // "a few bites of", "a couple of", "half a", "half of a", "1 1/2", "2x"
@@ -153,6 +158,7 @@ export function parseAmount(phrase: string): Amount {
     toks = toks.slice(2);
   } else if (SIZE_WORDS[toks[0]]) {
     size = SIZE_WORDS[toks[0]];
+    sizeWord = toks[0];
     toks = toks.slice(1);
     if (toks[0] === 'size' || toks[0] === 'sized') toks = toks.slice(1);
   }
@@ -178,7 +184,7 @@ export function parseAmount(phrase: string): Amount {
     unit = glued[2];
     toks = toks.slice(1);
   }
-  return { qty, size, unit, rest: toks.join(' ').replace(/^of\s+/, '').trim() };
+  return { qty, size, sizeWord, unit, rest: toks.join(' ').replace(/^of\s+/, '').trim() };
 }
 
 /** How well a food matches the query words (0 = not at all). */
@@ -206,9 +212,31 @@ export function matchScore(query: string, food: FoodEntry): number {
 export const MIN_SCORE = 20;
 export const CONFIDENT = 60;
 
-export function rankFoods(query: string, foods: FoodEntry[], limit = 8): { food: FoodEntry; score: number }[] {
+/**
+ * Find a restaurant mentioned in a phrase ("a big mac from mcdonalds", "wendys frosty").
+ * Returns the chain and the phrase with the restaurant words removed.
+ */
+export function detectChain(phrase: string): { chain: Chain | null; rest: string } {
+  const all = CHAINS.flatMap((c) => c.aliases.map((a) => ({ c, a: a.replace(/[’']/g, '') }))).sort((x, y) => y.a.length - x.a.length);
+  for (const { c, a } of all) {
+    const re = new RegExp(`(?:\\b(?:from|at|of|a|an)\\s+)?\\b${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?\\b`);
+    if (re.test(phrase)) {
+      return { chain: c, rest: phrase.replace(re, ' ').replace(/\s+/g, ' ').trim() };
+    }
+  }
+  return { chain: null, rest: phrase };
+}
+
+export function rankFoods(query: string, foods: FoodEntry[], limit = 8, chain: string | null = null): { food: FoodEntry; score: number }[] {
   return foods
-    .map((food) => ({ food, score: matchScore(query, food) + (food.source === 'mine' ? 5 : 0) }))
+    .filter((food) => !chain || !food.restaurant || food.restaurant === chain)
+    .map((food) => {
+      let score = matchScore(query, food) + (food.source === 'mine' ? 5 : 0);
+      // In a restaurant's context its own menu wins; otherwise generic foods are preferred
+      // unless the words are brand-specific ("big mac").
+      if (food.restaurant) score += chain === food.restaurant ? (score > 0 ? 60 : 0) : -40;
+      return { food, score };
+    })
     .filter((x) => x.score >= MIN_SCORE)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
@@ -251,13 +279,36 @@ export function resolveItem(text: string, query: string, food: FoodEntry, amt: P
 }
 
 export function parseMeal(text: string, foods: FoodEntry[]): ParsedItem[] {
-  return splitItems(text, foods).map((phrase) => {
+  let chain: Chain | null = null;
+  const out: ParsedItem[] = [];
+  for (const raw of splitItems(text, foods)) {
+    // A restaurant mentioned in a phrase applies to it and to the phrases after it.
+    const found = detectChain(raw);
+    if (found.chain) chain = found.chain;
+    const phrase = found.rest;
+    if (!phrase || /^(?:a|an|the|some|food|meal)$/.test(phrase)) continue;
+    out.push(parseOne(phrase, foods, chain?.id ?? null));
+  }
+  return out;
+}
+
+function parseOne(phrase: string, foods: FoodEntry[], chain: string | null): ParsedItem {
+  {
     const amt = parseAmount(phrase);
     let query = amt.rest || phrase;
-    let ranked = rankFoods(query, foods);
+    let ranked = rankFoods(query, foods, 8, chain);
+    // A "size" word may be part of the name: "big mac", "little cheeseburger".
+    if (amt.sizeWord) {
+      const named = rankFoods(`${amt.sizeWord} ${query}`, foods, 1, chain)[0];
+      if (named && named.score >= 150 && (!ranked.length || named.score > ranked[0].score)) {
+        ranked = [named, ...ranked.filter((r) => r.food.id !== named.food.id)];
+        query = `${amt.sizeWord} ${query}`;
+        amt.size = null;
+      }
+    }
     // The unit may be part of a known name: "a bowl of cereal" is the cereal-with-milk entry.
     if (amt.unit) {
-      const whole = rankFoods(`${amt.unit} of ${query}`, foods, 1)[0];
+      const whole = rankFoods(`${amt.unit} of ${query}`, foods, 1, chain)[0];
       if (whole && whole.score >= 200) {
         ranked = [whole, ...ranked.filter((r) => r.food.id !== whole.food.id)];
         query = `${amt.unit} of ${query}`;
@@ -267,7 +318,7 @@ export function parseMeal(text: string, foods: FoodEntry[]): ParsedItem[] {
     // A unit word we didn't recognise may actually be part of the food name ("bar" in "granola bar").
     if (amt.unit && (!ranked.length || ranked[0].score < 80)) {
       const alt = `${amt.unit} ${query}`.trim();
-      const r2 = rankFoods(alt, foods);
+      const r2 = rankFoods(alt, foods, 8, chain);
       if (r2.length && (!ranked.length || r2[0].score > ranked[0].score)) {
         ranked = r2;
         query = alt;
@@ -284,7 +335,7 @@ export function parseMeal(text: string, foods: FoodEntry[]): ParsedItem[] {
     }
     const item = resolveItem(phrase, query, ranked[0].food, amt, ranked.slice(1).map((r) => r.food));
     return ranked[0].score < CONFIDENT ? { ...item, lowConfidence: true } : item;
-  });
+  }
 }
 
 /** "2 slices", "1 medium serving", "8 oz". */

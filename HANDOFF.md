@@ -1,6 +1,6 @@
 # Handoff — current state (2026-12-11)
 
-**Status:** v0.5.0. Tracking mode is the default; the schedule/meal plan is optional. All 101 unit tests and all 31 e2e steps pass (iPhone 13 viewport, light + dark, desktop layout, offline, reload persistence, backup round-trip, date rollover).
+**Status:** v0.6.0. Tracking mode default; package scanning and restaurant menus added. All 114 unit tests and all 34 e2e steps pass (iPhone 13 viewport, light + dark, desktop layout, offline, reload persistence, backup round-trip, date rollover).
 
 ## Verified
 - Unit (Vitest): dates/DST, shift pattern & overrides, block timing, recipe integrity (79 recipes, plausible nutrition, no seeded dislikes), portion math, generator (determinism, locks, exclusions incl. allergies, work-friendly blocks, prep filter, leftovers), grocery (batches, consolidation, pantry), backup validation, stats/correlations, ICS.
@@ -30,7 +30,14 @@
 - Frequency helpers in src/lib/stats.ts (eatingOccasions, frequencySeries, goalProgress).
 - E2E note: after typing in a sheet, Chromium phone emulation offsets the visual viewport and mis-aims pointer clicks; the e2e uses dispatchEvent('click') for that one button.
 
+## Scanning & restaurants
+- Scanner: src/lib/scanner.ts (zxing-wasm barcode → Open Food Facts product API; fallback tesseract.js OCR) + src/lib/labelParser.ts (tested). OCR assets are copied from node_modules to public/ocr by scripts/copy-ocr.mjs (pre-dev/pre-build, git-ignored), excluded from precache and runtime-cached.
+- Restaurant menus: src/data/restaurants.ts (approximate published values; review periodically). Chain context in foodParser.detectChain/parseMeal.
+- E2E renders a Nutrition Facts label and an EAN-13 barcode to PNG and runs the real OCR/decoder; the product API is stubbed with page.route.
+
 ## Known issues / limitations
+- OCR accuracy depends on the photo (flat, well lit, label filling the frame). Values are always user-confirmed.
+- Restaurant values are approximate and can drift as menus change.
 - Food estimates assume typical portions; mixed homemade dishes may need manual adjustment.
 - Logged entries can be deleted (with undo) but not edited in place yet.
 - One food-day boundary applies to every day. A night worker whose day-off wake time is earlier than that boundary would see those early meals counted on the previous day.

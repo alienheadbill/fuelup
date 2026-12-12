@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BlockId, DateKey, Nutrition } from '../types';
 import { FOOD_DB, type FoodEntry } from '../data/foodDb';
+import { CHAINS, RESTAURANT_FOODS, type Chain } from '../data/restaurants';
+import { scanFoodPhoto, type ScanResult, type ScanStage } from '../lib/scanner';
+import { servingGrams } from '../lib/labelParser';
 import { amountLabel, itemNutrition, multiplier, parseMeal, rankFoods, resolveItem, unitOptions, type ParsedItem } from '../lib/foodParser';
 import { myFoodsFromLogs, searchOnlineFoods } from '../lib/onlineFoods';
 import { PORTIONS, formatKcal, recipeNutrition, sumN } from '../lib/nutrition';
@@ -15,6 +18,8 @@ interface Row extends ParsedItem {
   online?: { state: 'idle' | 'loading' | 'done' | 'error'; results: FoodEntry[]; message?: string };
   showAlternatives?: boolean;
   manual?: { name: string; kcal: number | null; protein: number | null };
+  /** Added by scanning or from a restaurant menu: kept while the text box changes. */
+  pinned?: boolean;
 }
 
 let rowSeq = 0;
@@ -38,7 +43,12 @@ export function QuickAddSheet({ open, onClose, date, blocks, defaultBlock, onPic
   const parsedFor = useRef('');
 
   const myFoods = useMemo(() => myFoodsFromLogs(store.data.logs), [store.data.logs]);
-  const foods = useMemo(() => [...myFoods, ...FOOD_DB], [myFoods]);
+  const foods = useMemo(() => [...myFoods, ...FOOD_DB, ...RESTAURANT_FOODS], [myFoods]);
+  const [panel, setPanel] = useState<'none' | 'scan' | 'eatout'>('none');
+  const addFood = (food: FoodEntry, amount = 1, unitKey?: string) => {
+    const item = resolveItem(food.name, food.name, food, { qty: amount, unit: unitKey ?? null, size: null });
+    setRows((rs) => [...rs, { ...withKey(item), pinned: true }]);
+  };
 
   useEffect(() => {
     if (open) {
@@ -47,6 +57,7 @@ export function QuickAddSheet({ open, onClose, date, blocks, defaultBlock, onPic
       setText('');
       setRows([]);
       setPortion(1);
+      setPanel('none');
       setTime(clockNow());
       setQ('');
       parsedFor.current = '';
@@ -61,7 +72,8 @@ export function QuickAddSheet({ open, onClose, date, blocks, defaultBlock, onPic
       // Keep rows for phrases that haven't changed, so edits survive further typing.
       setRows((prev) => {
         const old = new Map(prev.map((r) => [r.text, r]));
-        return text.trim() ? parseMeal(text, foods).map((item) => old.get(item.text) ?? withKey(item)) : [];
+        const typed = text.trim() ? parseMeal(text, foods).map((item) => old.get(item.text) ?? withKey(item)) : [];
+        return [...typed.filter((r) => !r.pinned), ...prev.filter((r) => r.pinned)];
       });
     }, 250);
     return () => clearTimeout(t);
@@ -185,6 +197,12 @@ export function QuickAddSheet({ open, onClose, date, blocks, defaultBlock, onPic
 
       {mode === 'describe' ? (
         <>
+          <div className="mb-3 grid grid-cols-2 gap-2">
+            <Button icon="search" onClick={() => setPanel(panel === 'scan' ? 'none' : 'scan')} aria-expanded={panel === 'scan'}>Scan a label</Button>
+            <Button icon="fork" onClick={() => setPanel(panel === 'eatout' ? 'none' : 'eatout')} aria-expanded={panel === 'eatout'}>Eating out?</Button>
+          </div>
+          {panel === 'scan' && <ScanPanel onAdd={(f, amount, unit) => { addFood(f, amount, unit); setPanel('none'); }} onClose={() => setPanel('none')} />}
+          {panel === 'eatout' && <EatOutPanel onAdd={(f) => addFood(f)} onClose={() => setPanel('none')} />}
           <label className="block">
             <span className="mb-1 block text-[13px] font-medium text-muted">What did you have?</span>
             <textarea
@@ -377,6 +395,202 @@ function ManualEntry({ r, onChange, onRemove }: { r: Row; onChange: (m: NonNulla
         <NumberInput value={m.protein} onChange={(v) => onChange({ ...m, protein: v })} min={0} max={300} suffix="g" placeholder="Protein" ariaLabel={`Protein for ${m.name}`} />
       </div>
       <p className="mt-1 text-xs text-faint">A rough guess is fine. FuelUp remembers it, so next time just type the name.</p>
+    </div>
+  );
+}
+
+// ───────────── Scan a label or barcode ─────────────
+function ScanPanel({ onAdd, onClose }: { onAdd: (f: FoodEntry, amount: number, unit?: string) => void; onClose: () => void }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [stage, setStage] = useState<ScanStage | 'idle' | 'error'>('idle');
+  const [progress, setProgress] = useState(0);
+  const [result, setResult] = useState<ScanResult | null>(null);
+  const [error, setError] = useState('');
+
+  async function onFile(file: File | undefined) {
+    if (!file) return;
+    setResult(null);
+    setError('');
+    try {
+      const r = await scanFoodPhoto(file, (st, p) => { setStage(st); if (p !== undefined) setProgress(p); }, { online: navigator.onLine });
+      setResult(r);
+      setStage('idle');
+    } catch (e) {
+      setStage('error');
+      setError(navigator.onLine ? "Couldn't read that photo. Try again, or enter the numbers yourself." : 'The label reader needs an internet connection the first time it is used.');
+      console.warn(e);
+    } finally {
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  }
+
+  const busy = stage !== 'idle' && stage !== 'error';
+  const stageText: Record<string, string> = {
+    preparing: 'Preparing the photo…',
+    barcode: 'Looking for a barcode…',
+    lookup: 'Barcode found — looking up the product…',
+    ocr: `Reading the nutrition label… ${Math.round(progress * 100)}%`,
+  };
+
+  return (
+    <div className="mb-3 rounded-2xl bg-raised/60 p-3">
+      <div className="flex items-start gap-2">
+        <div className="flex-1 text-sm">
+          <div className="font-semibold">Scan the package</div>
+          <div className="text-muted">Take a photo of the <strong>barcode</strong> or the <strong>Nutrition Facts</strong> panel. You'll check the numbers before adding.</div>
+        </div>
+        <IconButton icon="x" label="Close scanner" size={18} className="-mr-2 -mt-2" onClick={onClose} />
+      </div>
+      <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} data-testid="scan-input" />
+      {!result && (
+        <Button variant="primary" block className="mt-2" disabled={busy} onClick={() => fileRef.current?.click()}>
+          {busy ? stageText[stage] : 'Take or choose a photo'}
+        </Button>
+      )}
+      {busy && <p className="mt-2 text-xs text-muted" role="status">{stageText[stage]} The first label read downloads the reader (about 7 MB), then it works offline.</p>}
+      {stage === 'error' && <p className="mt-2 text-sm text-caution">{error}</p>}
+      {stage === 'error' && <LabelForm initial={null} barcode={null} onAdd={onAdd} />}
+      {result?.kind === 'product' && <ProductResult food={result.food} onAdd={onAdd} onRetry={() => setResult(null)} />}
+      {result?.kind === 'label' && (
+        <>
+          {result.barcode && <p className="mt-2 text-xs text-muted">Barcode {result.barcode} isn't in the food database, so the label was read instead.</p>}
+          {result.values.found === 0 && <p className="mt-2 text-sm text-amber">Couldn't read the numbers. Try a closer, well-lit photo of the Nutrition Facts panel — or type them in below.</p>}
+          <LabelForm initial={result} barcode={result.barcode} onAdd={onAdd} />
+          <Button size="sm" variant="ghost" className="mt-1" onClick={() => { setResult(null); fileRef.current?.click(); }}>Try another photo</Button>
+        </>
+      )}
+      <p className="mt-2 text-[11px] text-faint">The photo stays on your phone. Only a barcode number is looked up online (Open Food Facts).</p>
+    </div>
+  );
+}
+
+function ProductResult({ food, onAdd, onRetry }: { food: FoodEntry; onAdd: (f: FoodEntry, amount: number) => void; onRetry: () => void }) {
+  const [amount, setAmount] = useState<number | null>(1);
+  return (
+    <div className="mt-2 rounded-xl bg-surface p-3">
+      <div className="font-semibold">{food.name}</div>
+      <div className="text-xs text-muted">{food.label} · {formatKcal(food.per.calories)} kcal · {food.per.protein} g protein</div>
+      <div className="mt-2 flex items-center gap-2">
+        <span className="text-sm text-muted">Servings you had</span>
+        <div className="w-24"><NumberInput value={amount} onChange={setAmount} min={0.1} max={50} ariaLabel="Servings you had" /></div>
+      </div>
+      <div className="mt-3 flex gap-2">
+        <Button variant="primary" disabled={!amount} onClick={() => onAdd(food, amount ?? 1)}>Add to meal</Button>
+        <Button variant="ghost" onClick={onRetry}>Not it</Button>
+      </div>
+    </div>
+  );
+}
+
+function LabelForm({ initial, barcode, onAdd }: { initial: Extract<ScanResult, { kind: 'label' }> | null; barcode: string | null; onAdd: (f: FoodEntry, amount: number, unit?: string) => void }) {
+  const v = initial?.values;
+  const per100 = Boolean(v?.per100g);
+  const [name, setName] = useState('');
+  const [kcal, setKcal] = useState<number | null>(v?.calories ?? null);
+  const [protein, setProtein] = useState<number | null>(v?.protein ?? null);
+  const [carbs, setCarbs] = useState<number | null>(v?.carbs ?? null);
+  const [fat, setFat] = useState<number | null>(v?.fat ?? null);
+  const [size, setSize] = useState(v?.servingSize ?? '');
+  const [amount, setAmount] = useState<number | null>(per100 ? 100 : 1);
+  const ok = name.trim().length > 0 && kcal !== null && amount !== null && amount > 0;
+
+  function add() {
+    if (!ok) return;
+    const n = name.trim();
+    const grams = per100 ? 100 : servingGrams(size);
+    const food: FoodEntry = {
+      id: barcode ? `off:${barcode}` : `mine:${n.toLowerCase()}`,
+      name: n,
+      aliases: [n.toLowerCase()],
+      unit: per100 ? '100 g' : 'serving',
+      label: per100 ? '100 g' : size ? `1 serving (${size})` : '1 serving',
+      grams,
+      per: { calories: kcal ?? 0, protein: protein ?? 0, carbs: carbs ?? 0, fat: fat ?? 0 },
+      units: per100 ? { '100 g': 1 } : { serving: 1 },
+      source: 'mine',
+    };
+    onAdd(food, amount ?? 1, per100 ? 'g' : undefined);
+  }
+
+  return (
+    <div className="mt-2 space-y-2 rounded-xl bg-surface p-3">
+      {initial && <div className="text-xs font-semibold uppercase tracking-wide text-muted">Read from the label — check these</div>}
+      <TextField label="What is it?" value={name} onChange={setName} placeholder="e.g. Granola bar, oats & honey" />
+      <div className="text-xs text-muted">{per100 ? 'Per 100 g' : 'Per serving'}{!per100 && v?.servingsPerContainer ? ` · ${v.servingsPerContainer} servings per package` : ''}</div>
+      <div className="grid grid-cols-4 gap-2">
+        <NumberInput value={kcal} onChange={setKcal} min={0} max={3000} placeholder="kcal" ariaLabel="Label calories" />
+        <NumberInput value={protein} onChange={setProtein} min={0} max={200} placeholder="P g" ariaLabel="Label protein grams" />
+        <NumberInput value={carbs} onChange={setCarbs} min={0} max={500} placeholder="C g" ariaLabel="Label carbs grams" />
+        <NumberInput value={fat} onChange={setFat} min={0} max={300} placeholder="F g" ariaLabel="Label fat grams" />
+      </div>
+      <div className="grid grid-cols-4 gap-2 text-center text-[11px] text-faint"><span>calories</span><span>protein</span><span>carbs</span><span>fat</span></div>
+      {!per100 && <TextField label="Serving size (from the label)" value={size} onChange={setSize} placeholder="e.g. 1 bar (40 g)" />}
+      <div className="flex items-center gap-2">
+        <span className="text-sm text-muted">{per100 ? 'Grams you had' : 'Servings you had'}</span>
+        <div className="w-24"><NumberInput value={amount} onChange={setAmount} min={0.1} max={per100 ? 2000 : 50} ariaLabel={per100 ? 'Grams you had' : 'Servings you had'} /></div>
+      </div>
+      <Button variant="primary" disabled={!ok} onClick={add}>Add to meal</Button>
+      {!name.trim() && <p className="text-xs text-faint">Give it a name so FuelUp can recognise it next time.</p>}
+    </div>
+  );
+}
+
+function TextField({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
+  return (
+    <label className="block">
+      <span className="mb-1 block text-[13px] font-medium text-muted">{label}</span>
+      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={inputClass} aria-label={label} />
+    </label>
+  );
+}
+
+// ───────────── Eating out: restaurant menus ─────────────
+function EatOutPanel({ onAdd, onClose }: { onAdd: (f: FoodEntry) => void; onClose: () => void }) {
+  const [chain, setChain] = useState<Chain | null>(null);
+  const [q, setQ] = useState('');
+  const [added, setAdded] = useState<string[]>([]);
+  const items = chain ? RESTAURANT_FOODS.filter((f) => f.restaurant === chain.id && (!q.trim() || f.name.toLowerCase().includes(q.toLowerCase()) || f.aliases.some((a) => a.includes(q.toLowerCase())))) : [];
+  return (
+    <div className="mb-3 rounded-2xl bg-raised/60 p-3">
+      <div className="flex items-start gap-2">
+        <div className="flex-1 text-sm">
+          <div className="font-semibold">{chain ? chain.name : 'Where did you eat?'}</div>
+          <div className="text-muted">{chain ? 'Tap what you had. Adjust sizes in the list below.' : 'Pick a restaurant — or just type it, like “Wendy’s Baconator and a Frosty”.'}</div>
+        </div>
+        <IconButton icon="x" label="Close restaurant menu" size={18} className="-mr-2 -mt-2" onClick={onClose} />
+      </div>
+      {!chain ? (
+        <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+          {CHAINS.map((c) => (
+            <button key={c.id} type="button" onClick={() => { setChain(c); setQ(''); }} className="min-h-11 rounded-xl bg-surface px-3 text-left text-sm font-semibold ring-1 ring-line/60 hover:ring-accent">
+              {c.name}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <>
+          <div className="mt-2 flex items-center gap-2">
+            <Button size="sm" variant="ghost" icon="left" onClick={() => setChain(null)}>All restaurants</Button>
+            <a href={chain.url} target="_blank" rel="noopener noreferrer" className="ml-auto text-xs font-semibold text-accent-ink underline">Official nutrition info ↗</a>
+          </div>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${chain.name}`} className={cx(inputClass, 'mt-2')} aria-label={`Search ${chain.name} menu`} />
+          <ul className="mt-2 max-h-72 divide-y divide-line/50 overflow-y-auto">
+            {items.map((f) => (
+              <li key={f.id}>
+                <button type="button" className="flex min-h-11 w-full items-center gap-2 py-1.5 text-left" onClick={() => { onAdd(f); setAdded((a) => [...a, f.id]); }}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] font-medium">{f.name.replace(` (${chain.name})`, '')}</span>
+                    <span className="block truncate text-xs text-muted">{f.label}</span>
+                  </span>
+                  <span className="tabular text-sm text-muted">{formatKcal(f.per.calories)} kcal</span>
+                  {added.includes(f.id) ? <Icon name="check" size={18} className="text-accent" label="Added" /> : <Icon name="plus" size={18} className="text-faint" />}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-[11px] text-faint">Approximate, from the restaurant's published nutrition info. Recipes change — check the official page for exact numbers.</p>
+        </>
+      )}
     </div>
   );
 }

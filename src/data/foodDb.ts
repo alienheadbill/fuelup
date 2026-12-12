@@ -24,6 +24,8 @@ export interface FoodEntry {
   /** Contains alcohol (its energy isn't from protein/carbs/fat). */
   alcohol?: boolean;
   source?: 'builtin' | 'online' | 'mine';
+  /** Chain id for restaurant menu items (see data/restaurants.ts). */
+  restaurant?: string;
 }
 
 type Row = [id: string, name: string, aliases: string, unit: string, label: string, grams: number | null, kcal: number, p: number, c: number, f: number, units?: string, sizes?: string];
@@ -57,7 +59,7 @@ const ROWS: Row[] = [
   ['oatmeal', 'Oatmeal', 'oatmeal,oats,porridge,instant oatmeal', 'cup', '1 cup cooked', 234, 160, 6, 28, 3, 'bowl=1.25,packet=0.9'],
   ['hash-brown-patty', 'Hash brown patty', 'hash brown patty,hashbrown patty', 'patty', '1 patty', 55, 150, 1.5, 15, 9],
   ['hash-browns', 'Hash browns', 'hash browns,hashbrowns,home fries,breakfast potatoes', 'cup', '1 cup, pan-fried', 156, 300, 3, 33, 17, 'side=0.75'],
-  ['breakfast-sandwich', 'Sausage, egg and cheese sandwich', 'breakfast sandwich,sausage egg and cheese,sausage egg cheese,sausage mcmuffin,egg mcmuffin,breakfast sandwhich', 'sandwich', '1 sandwich on an English muffin', 165, 450, 20, 30, 27],
+  ['breakfast-sandwich', 'Sausage, egg and cheese sandwich', 'breakfast sandwich,sausage egg and cheese,sausage egg cheese,breakfast sandwhich', 'sandwich', '1 sandwich on an English muffin', 165, 450, 20, 30, 27],
   ['bec', 'Bacon, egg and cheese sandwich', 'bacon egg and cheese,bacon egg cheese,bec,bacon egg and cheese sandwich', 'sandwich', '1 sandwich on a roll', 150, 420, 19, 33, 23],
   ['breakfast-burrito', 'Breakfast burrito', 'breakfast burrito', 'burrito', '1 burrito', 220, 500, 20, 45, 26],
   ['yogurt', 'Yogurt (flavored)', 'yogurt,yoghurt,flavored yogurt,yogurt cup,go-gurt', 'cup', '1 container (6 oz)', 170, 150, 6, 25, 2],
@@ -68,11 +70,11 @@ const ROWS: Row[] = [
   // ── Proteins & mains ──
   ['chicken-breast', 'Chicken breast (grilled)', 'chicken breast,grilled chicken,baked chicken,chicken,chicken breasts', 'breast', '1 breast, about 5 oz cooked', 140, 230, 43, 0, 5, 'oz=0.2'],
   ['chicken-thigh', 'Chicken thigh', 'chicken thigh,chicken thighs,thigh', 'thigh', '1 thigh, cooked with skin', 80, 200, 19, 0, 13],
-  ['fried-chicken', 'Fried chicken (breast piece)', 'fried chicken,fried chicken breast,kfc,piece of fried chicken', 'piece', '1 breast piece', 160, 360, 34, 12, 19],
+  ['fried-chicken', 'Fried chicken (breast piece)', 'fried chicken,fried chicken breast,piece of fried chicken', 'piece', '1 breast piece', 160, 360, 34, 12, 19],
   ['drumstick', 'Fried chicken drumstick', 'drumstick,drumsticks,chicken leg,fried drumstick', 'drumstick', '1 drumstick', 75, 190, 15, 6, 11],
   ['wings', 'Chicken wings (sauced)', 'wings,chicken wings,buffalo wings,hot wings,boneless wings', 'wing', '1 wing', 32, 90, 7, 2, 6, 'dozen=12,order=8'],
   ['tenders', 'Chicken tenders', 'chicken tenders,tenders,chicken strips,chicken fingers', 'tender', '1 tender', 45, 120, 8, 7, 6.5],
-  ['nuggets', 'Chicken nuggets', 'nuggets,chicken nuggets,mcnuggets,nugget', 'nugget', '1 nugget', 16, 47, 2.5, 3, 3],
+  ['nuggets', 'Chicken nuggets', 'nuggets,chicken nuggets,nugget', 'nugget', '1 nugget', 16, 47, 2.5, 3, 3],
   ['rotisserie', 'Rotisserie chicken', 'rotisserie chicken,roast chicken', 'cup', '1 cup chopped meat', 140, 280, 38, 0, 13, 'oz=0.2'],
   ['steak', 'Steak', 'steak,sirloin,ribeye,new york strip,t-bone,steak dinner', 'steak', '6 oz cooked', 170, 420, 46, 0, 26, 'oz=0.167'],
   ['burger-patty', 'Burger patty (no bun)', 'burger patty,hamburger patty,beef patty', 'patty', '¼ lb patty, cooked', 85, 230, 20, 0, 16],
@@ -80,7 +82,7 @@ const ROWS: Row[] = [
   ['hamburger', 'Hamburger', 'hamburger,burger,plain burger', 'burger', '1 fast-food hamburger', 100, 250, 12, 30, 9],
   ['cheeseburger', 'Cheeseburger', 'cheeseburger,cheese burger', 'burger', '1 fast-food cheeseburger', 115, 300, 15, 33, 13],
   ['double-cheeseburger', 'Double cheeseburger', 'double cheeseburger,double burger,double', 'burger', '1 double cheeseburger', 165, 450, 25, 35, 24],
-  ['big-burger', 'Restaurant burger', 'restaurant burger,big burger,bacon cheeseburger,whopper,big mac,quarter pounder', 'burger', '1 large burger with cheese', 270, 700, 35, 45, 42],
+  ['big-burger', 'Restaurant burger', 'restaurant burger,big burger,bacon cheeseburger', 'burger', '1 large burger with cheese', 270, 700, 35, 45, 42],
   ['hot-dog', 'Hot dog with bun', 'hot dog,hotdog,hot dogs,frank,frankfurter', 'hot dog', '1 hot dog in a bun', 100, 290, 11, 24, 17],
   ['corn-dog', 'Corn dog', 'corn dog,corndog', 'corn dog', '1 corn dog', 85, 250, 7, 25, 14],
   ['ham', 'Ham', 'ham,ham steak,baked ham,sliced ham', 'serving', '3 oz', 85, 140, 18, 2, 6, 'oz=0.33,slice=0.33'],
@@ -144,12 +146,12 @@ const ROWS: Row[] = [
   ['pbj', 'Peanut butter and jelly sandwich', 'pbj,pb&j,pb and j,peanut butter and jelly,peanut butter jelly sandwich', 'sandwich', '1 sandwich', 100, 380, 12, 50, 16],
   ['chicken-sandwich', 'Fried chicken sandwich', 'chicken sandwich,fried chicken sandwich,crispy chicken sandwich,spicy chicken sandwich', 'sandwich', '1 sandwich', 210, 500, 25, 47, 23],
   ['grilled-chicken-sandwich', 'Grilled chicken sandwich', 'grilled chicken sandwich', 'sandwich', '1 sandwich', 210, 380, 32, 40, 10],
-  ['sub', 'Sub sandwich (6-inch)', 'sub,sub sandwich,hoagie,italian sub,subway,hero', 'sub', '6-inch sub with meat and cheese', 230, 450, 22, 45, 20, 'footlong=2'],
+  ['sub', 'Sub sandwich (6-inch)', 'sub,sub sandwich,hoagie,italian sub,hero', 'sub', '6-inch sub with meat and cheese', 230, 450, 22, 45, 20, 'footlong=2'],
   ['cheesesteak', 'Philly cheesesteak', 'cheesesteak,philly cheesesteak,steak and cheese,steak sandwich', 'sandwich', '1 sandwich', 280, 650, 35, 50, 33],
   ['chicken-salad-sandwich', 'Chicken salad sandwich', 'chicken salad sandwich,chicken salad', 'sandwich', '1 sandwich', 200, 450, 22, 30, 26],
   ['wrap', 'Chicken wrap', 'wrap,chicken wrap,chicken caesar wrap', 'wrap', '1 wrap', 230, 520, 30, 40, 26],
   ['burrito', 'Burrito', 'burrito,bean burrito,beef burrito,chicken burrito,burritos', 'burrito', '1 large burrito', 300, 600, 26, 70, 22],
-  ['burrito-bowl', 'Burrito bowl', 'burrito bowl,rice bowl,chipotle bowl', 'bowl', '1 bowl', 450, 650, 35, 70, 24],
+  ['burrito-bowl', 'Burrito bowl', 'burrito bowl,rice bowl', 'bowl', '1 bowl', 450, 650, 35, 70, 24],
   ['taco', 'Taco', 'taco,tacos,crunchy taco,beef taco', 'taco', '1 crunchy beef taco', 78, 170, 8, 13, 10],
   ['soft-taco', 'Soft taco', 'soft taco,street taco,chicken taco', 'taco', '1 soft taco', 100, 200, 10, 20, 9],
   ['quesadilla', 'Quesadilla', 'quesadilla,cheese quesadilla,chicken quesadilla', 'quesadilla', '1 whole quesadilla (8–10 inch)', 200, 520, 25, 40, 28, 'wedge=0.25,half=0.5'],

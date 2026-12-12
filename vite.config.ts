@@ -37,7 +37,17 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        // The OCR engine and barcode reader are large and only needed when scanning:
+        // fetched on first use, then cached for offline use.
+        globIgnores: ['ocr/**'],
         navigateFallback: 'index.html',
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.includes('/ocr/') || url.pathname.endsWith('.wasm'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'fuelup-scanner', expiration: { maxEntries: 20 } },
+          },
+        ],
       },
     }),
   ],

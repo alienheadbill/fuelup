@@ -40,6 +40,42 @@ async function waitForServer() {
   throw new Error('preview server did not start');
 }
 
+
+// ── Test images: a Nutrition Facts label and an EAN-13 barcode, rendered in a page ──
+async function renderToPng(browser, html, out, selector) {
+  const p = await browser.newPage({ deviceScaleFactor: 2 });
+  await p.setContent(`<html><body style="margin:0;background:#fff">${html}</body></html>`);
+  await p.locator(selector).screenshot({ path: out });
+  await p.close();
+  return out;
+}
+const LABEL_HTML = `<div id="lab" style="width:330px;padding:12px 14px;border:2px solid #000;font-family:Helvetica,Arial,sans-serif;color:#000">
+  <div style="font-size:34px;font-weight:900">Nutrition Facts</div>
+  <div style="font-size:16px">8 servings per container</div>
+  <div style="font-size:16px;font-weight:700;border-bottom:8px solid #000;padding-bottom:4px">Serving size 2/3 cup (55g)</div>
+  <div style="font-size:13px;font-weight:700">Amount per serving</div>
+  <div style="font-size:30px;font-weight:900;border-bottom:4px solid #000">Calories 230</div>
+  <div style="font-size:16px;border-bottom:1px solid #000"><b>Total Fat</b> 8g</div>
+  <div style="font-size:16px;border-bottom:1px solid #000">Sodium 160mg</div>
+  <div style="font-size:16px;border-bottom:1px solid #000"><b>Total Carbohydrate</b> 37g</div>
+  <div style="font-size:16px;border-bottom:1px solid #000">Total Sugars 12g</div>
+  <div style="font-size:16px"><b>Protein</b> 3g</div>
+</div>`;
+function ean13Svg(code) {
+  const L = ['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
+  const G = ['0100111','0110011','0011011','0100001','0011101','0111001','0000101','0010001','0001001','0010111'];
+  const R = L.map((c) => c.replace(/./g, (b) => (b === '0' ? '1' : '0')));
+  const parity = ['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'][Number(code[0])];
+  let bits = '101';
+  for (let i = 1; i <= 6; i++) bits += (parity[i - 1] === 'L' ? L : G)[Number(code[i])];
+  bits += '01010';
+  for (let i = 7; i <= 12; i++) bits += R[Number(code[i])];
+  bits += '101';
+  const m = 4, q = 40;
+  const rects = [...bits].map((b, i) => (b === '1' ? `<rect x="${q + i * m}" y="20" width="${m}" height="170" fill="#000"/>` : '')).join('');
+  return `<svg id="bc" xmlns="http://www.w3.org/2000/svg" width="${bits.length * m + 2 * q}" height="230" style="background:#fff">${rects}<text x="50%" y="220" font-size="22" text-anchor="middle" font-family="monospace">${code}</text></svg>`;
+}
+
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' });
 let serverExited = false;
 server.on('exit', () => (serverExited = true));
@@ -167,6 +203,64 @@ try {
     await page.getByLabel('What did you have?').fill('a staff meal special');
     await page.getByText(/your earlier entry/).waitFor();
     await page.getByRole('button', { name: 'Close' }).click();
+  });
+
+  await step('scan a nutrition label photo (on-device OCR)', async () => {
+    const before = await kcal();
+    const img = await renderToPng(browser, LABEL_HTML, `${process.env.SHOTS || '/tmp'}/label-fixture.png`, '#lab');
+    await page.getByRole('button', { name: 'Quick add food' }).click();
+    await page.getByRole('button', { name: 'Scan a label' }).click();
+    await page.getByTestId('scan-input').setInputFiles(img);
+    await page.getByText('Read from the label — check these').waitFor({ timeout: 90_000 });
+    assert((await page.getByLabel('Label calories').inputValue()) === '230', `calories read ${await page.getByLabel('Label calories').inputValue()}`);
+    assert((await page.getByLabel('Label protein grams').inputValue()) === '3', 'protein read');
+    assert((await page.getByLabel('Label carbs grams').inputValue()) === '37', 'carbs read');
+    assert((await page.getByLabel('Serving size (from the label)').inputValue()).includes('2/3 cup'), 'serving size read');
+    await page.getByLabel('What is it?').fill('Test granola');
+    await page.getByLabel('Servings you had').fill('2');
+    await shot(page, '19-scan-label');
+    await page.getByRole('button', { name: 'Add to meal' }).click();
+    await page.getByText('Test granola', { exact: true }).waitFor();
+    await page.getByRole('button', { name: /^Log 1 item/ }).dispatchEvent('click');
+    await page.waitForTimeout(250);
+    assert((await kcal()) === before + 460, `2 servings × 230, got ${(await kcal()) - before}`);
+  });
+
+  await step('scan a barcode photo and look the product up', async () => {
+    const before = await kcal();
+    // Deterministic stand-in for the Open Food Facts product API.
+    await page.route('**/api/v2/product/**', (route) => route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ status: 1, product: { code: '3017624010701', product_name: 'Hazelnut spread', brands: 'TestBrand', serving_quantity: 15, serving_size: '1 tbsp (15 g)', nutriments: { 'energy-kcal_100g': 539, proteins_100g: 6.3, carbohydrates_100g: 57.5, fat_100g: 30.9 } } }),
+    }));
+    const img = await renderToPng(browser, ean13Svg('3017624010701'), `${process.env.SHOTS || '/tmp'}/barcode-fixture.png`, '#bc');
+    await page.getByRole('button', { name: 'Quick add food' }).click();
+    await page.getByRole('button', { name: 'Scan a label' }).click();
+    await page.getByTestId('scan-input').setInputFiles(img);
+    await page.getByText('Hazelnut spread (TestBrand)').waitFor({ timeout: 60_000 });
+    await page.getByRole('button', { name: 'Add to meal' }).click();
+    await page.getByRole('button', { name: /^Log 1 item/ }).dispatchEvent('click');
+    await page.waitForTimeout(250);
+    assert((await kcal()) === before + 81, `15 g of 539 kcal/100 g ≈ 81, got ${(await kcal()) - before}`);
+    await page.unroute('**/api/v2/product/**');
+  });
+
+  await step('restaurant food: typed with the chain name, and picked from a menu', async () => {
+    await page.getByRole('button', { name: 'Quick add food' }).click();
+    await page.getByLabel('What did you have?').fill("McDonald's Big Mac and large fries");
+    await page.getByText("Big Mac (McDonald's)", { exact: true }).waitFor();
+    await page.getByText("McDonald's fries", { exact: true }).waitFor();
+    const total = Number((await page.getByTestId('describe-total').innerText()).replace(/[~, kcal]/g, ''));
+    assert(total === 1070, `590 + 480, got ${total}`);
+    await page.getByRole('button', { name: 'Eating out?' }).click();
+    await page.getByRole('button', { name: "Wendy's", exact: true }).click();
+    await page.getByRole('link', { name: /Official nutrition info/ }).waitFor();
+    await page.getByRole('button', { name: /^Chocolate Frosty/ }).click();
+    await page.getByText("Chocolate Frosty (Wendy's)", { exact: true }).waitFor();
+    await shot(page, '20-eat-out');
+    const total2 = Number((await page.getByTestId('describe-total').innerText()).replace(/[~, kcal]/g, ''));
+    assert(total2 === 1540, `+ frosty 470, got ${total2}`);
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
   });
 
   await step('swap the next meal', async () => {

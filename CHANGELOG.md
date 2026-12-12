@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 — 2026-12-12
+Scan packages and log restaurant food.
+- "Scan a label": take or choose a photo. FuelUp first reads the barcode and looks the product up in Open Food Facts; if there's no barcode or it isn't listed, it reads the Nutrition Facts panel on the phone (Tesseract OCR, served from this app, cached for offline use after first use). Numbers are always shown for checking before adding. Handles common OCR mistakes and European per-100 g tables. Scanned foods are remembered.
+- Restaurant menus: ~150 popular items from 18 chains (McDonald's, Burger King, Wendy's, Taco Bell, Chick-fil-A, Subway, KFC, Popeyes, Chipotle, Domino's, Pizza Hut, Starbucks, Dunkin', Panda Express, Five Guys, Dairy Queen, Arby's, Whataburger) using published nutrition values, with a link to each chain's official nutrition page.
+- Typing a restaurant name applies its menu to the items that follow ("McDonald's Big Mac, large fries and a Coke"); brand-only items like "Big Mac" work without the name. "Eating out?" lets you browse a chain's menu.
+- Starbucks sizes (tall/grande/venti) understood.
+
 ## 0.5.1 — 2026-12-11
 - "When did you eat it?" when logging: defaults to now, quick Now / 30 min / 1 hr / 2 hr ago buttons, or any time. Times after midnight stay with the right day.
 - Editing an entry's time re-sorts the day and updates "last ate" and times-eaten counts.
